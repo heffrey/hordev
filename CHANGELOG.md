@@ -6,6 +6,26 @@ log. A failure seen twice earns a rule; seen three times, a rewrite.
 Versions 0.2.0 through 0.4.0 were tagged retroactively. There is no release
 before 0.2.0.
 
+## 0.8.5 — 2026-10-22
+
+`green-but-broken` recurred: six entries in one project's run, from
+three root causes. Each cause gets a rule rather than one rewrite, because
+the existing QA step already caught every one of them; the rules move the
+catch earlier, to the stage that introduced the defect.
+
+- `dispatching-hordes`: a TDD unit is never re-scoped (the agent reports
+  BLOCKED instead), a modified file keeps every existing guard and its
+  existing tests, and the orchestrator reads the removed lines of each
+  modified file. When the brief keeps the typecheck from agents, the
+  orchestrator runs it per task as each returns.
+- `writing-tdds`: every route TDD has one unit against the real handler and
+  a scratch database, a not-found unit per lookup by id, and a
+  wrong-content-type unit per body parser.
+- `decomposing-for-hordes`: new section "Wave 0 is done when it has run" —
+  apply new migrations to a scratch database, run the production build with
+  contract files in place, and never pipe a generator through npx into a
+  file, before dispatching the wave that depends on them.
+
 ## 0.8.4 — 2026-10-08
 
 `green-but-broken` cleared the recurring bar: four entries across two logs

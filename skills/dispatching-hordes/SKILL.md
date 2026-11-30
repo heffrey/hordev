@@ -88,6 +88,14 @@ reading is the part that goes wrong.
 `horde-qa` then re-runs *that* command, not whichever one came back in the
 report.
 
+**If the brief keeps the typecheck from the agents, it is yours, per task.**
+When agents share a worktree or a machine too small for a typecheck each, run
+it in each worktree as each task returns, not after the track. A mocked
+collaborator's call shape is checked by nothing but the typecheck: an audit
+write called with the wrong argument object passed its own test, because the
+test mocked the audit module, and surfaced only when the whole track was
+typechecked.
+
 ### 4, expanded: the TDD's examples are the agent's assertions
 
 An agent that writes its own tests will write them against its own
@@ -100,6 +108,22 @@ test asserting exactly that. Every suite was green.
 Copy each TDD example into the prompt as a required assertion, word for word.
 A test the agent writes that contradicts one is a defect in the agent's work,
 never a change to the TDD. `reconciling-horde-output` checks for it.
+
+**A unit is never re-scoped.** An agent that cannot implement a unit as written
+reports BLOCKED with the reason and leaves the unit failing. It does not
+narrow, split or replace it. In one wave an agent turned "resume attachments
+after a partial failure" into an early-exit test, and another asserted on a
+React element's props instead of rendering it, claiming the test library was
+missing while sibling tests rendered with jsdom. Name the repo's render and
+mocking pattern in the prompt, so "the tool is missing" is not available.
+
+**A modified file keeps what it had.** When a task edits an existing file, the
+prompt requires every existing validation, guard and audit write to survive,
+and the file's existing tests to pass unmodified. An agent told to add
+auto-enrolment rewrote a signing route and dropped four guards, among them
+"exempt users cannot sign"; its new tests passed because none covered them.
+After the agent returns, diff each modified file (not new ones) against the
+base and read the removed lines before accepting it.
 
 ### UI tasks look at their own screen
 
@@ -164,9 +188,26 @@ OPEN ASSUMPTIONS (do not contradict):
 
 Implement directly. Do not write a plan. Write the code.
 
-DO NOT: run any git command. Commit. Call EnterWorktree. Touch files outside
-OUTPUT above. Substitute your own verification command.
+BASELINE: the unmodified originals are at /abs/path/to/repo/.claude/worktrees/horde-1730000000-baseline/.
+To see what you changed, compare against that directory with `diff -ru`; do
+not use git for this.
+
+If a fix belongs in a file outside OUTPUT, stop and list it under NEEDS FROM
+ORCHESTRATOR in your report instead of working around it in your own files.
+
+SCRATCH FILES: the scratch directory is shared with other agents. Name every
+file you write there with your task id (pr-body-widget.md, test-widget.log).
+
+DO NOT: run any git command, including git stash (every worktree shares one
+stash list). Commit. Call EnterWorktree. Touch files outside OUTPUT above.
+Substitute your own verification command.
 ```
+
+Keep these lines when you write a prompt by hand instead of from this skeleton.
+Three agents in separate worktrees ran `git stash` at once and popped each
+other's uncommitted work, and parallel agents overwrote each other's PR bodies
+and logs in a shared scratch file, all from hand-written prompts that dropped
+them.
 
 ## Say Who Commits
 
@@ -179,7 +220,17 @@ ownership protects the index — it is shared state that file-level disjointness
 does not cover.
 
 The orchestrator commits once, after `reconciling-horde-output`, when the tree
-is coherent. If an agent genuinely needs its own history, it needs its own
+is coherent.
+
+**Give agents a baseline, not just a prohibition.** An agent that needs to see
+what it changed reaches for `git diff`, `git status` or `git stash` when
+nothing else is offered; naming those commands as forbidden did not stop it in
+two consecutive waves, and one stash hid an agent's own uncommitted work. For
+any task that modifies an existing file, copy the originals to a sibling
+baseline directory before dispatch and put its path in the prompt (the
+BASELINE line above). After each agent returns, run `git stash list` in its
+worktree and the main checkout; pop any stash the agent made before
+reconciling. If an agent genuinely needs its own history, it needs its own
 worktree — see `isolating-horde-workspaces`.
 
 After committing, compare every file the agents reported writing against
@@ -225,6 +276,17 @@ servers exhausted memory and the OS killed every server, twice. If it will not
 fit, stop services the run does not use, or split the wave. Parallelism is the
 default; a wave the OS kills halfway is not parallel, it is lost.
 
+**Size from measured headroom, not a fixed count.** Immediately before each
+launch, measure CPU idle and reclaimable memory against one agent's peak
+(install, dev server, test run, commit hook) plus a reserve for the user's own
+apps, and check free disk. Re-measure about 90 seconds after a launch before
+trusting the next reading: installs and hooks lag. Do not use the load average:
+on macOS it counts I/O-blocked and endpoint-agent threads, and read 25 to 60
+while the CPU was 60% idle. Six agents whose commit hooks each ran the full test
+suite drove load past 500 and timed out unrelated tests; the fix was both fewer
+concurrent hooks and hooks that run only the tests a change reaches. Remove a
+worktree as soon as its branch merges; worktrees and build caches filled a disk.
+
 **A deliberate mitigation is state, not a to-do.** When you stop a service or
 shrink a wave to fit, record it as an entry in `.hordev/assumptions.md` with the
 reason and what would make it safe to undo. The second kill in that run was
@@ -256,6 +318,17 @@ Do NOT idle-poll. Use dispatch time to:
 4. **Prepare QA script:** What's the one test that verifies the whole feature? Write it now (don't run it yet)
 
 When agents finish, you're ready to reconcile immediately instead of re-deriving context.
+
+### Bound every command you run that can block
+
+A blocked command stalls the whole run while nothing reports it:
+- Network calls (git push, fetch, gh, curl) get `timeout 60`.
+- Commands that might read stdin get `< /dev/null`.
+- Anything run in the background gets a check at a stated time, not "when it finishes".
+- A call with no output after twice its normal duration is stuck. Kill it and retry once with the bound; do not wait.
+- In zsh, put braces around a variable that is followed by a colon (`${b}:`). Otherwise `$b:r` and `$b:t` act as history modifiers, and a refspec like `$b:refs/...` is silently mangled.
+
+A stray `cat` waiting on stdin cost 50 minutes, and a `git push` cost 17 minutes on a network timeout.
 
 ## Re-dispatch Rules
 
