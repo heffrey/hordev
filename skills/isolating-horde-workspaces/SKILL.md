@@ -26,6 +26,13 @@ below.
 
 Never run a horde in the user's checkout, and never on the default branch.
 
+Use a user-specified base branch when provided. Before creating a worktree,
+inspect the current checkout for relevant uncommitted or untracked inputs. A new
+worktree does not contain them. Preserve the checkout and carry only the needed
+inputs into the isolated baseline; never stash or discard the user's work to
+make isolation convenient. The default-branch example below applies when the
+user has not selected another base.
+
 ## Default: One Shared Worktree with File Ownership
 
 **Use this for most hordes.** Create one worktree for the entire horde. Agents coordinate via file ownership assigned in `decomposing-for-hordes`: each file belongs to exactly one agent. Why: Process isolation per agent wastes merging overhead when agents do not actually collide. Ownership suffices when files are disjoint.
@@ -37,7 +44,7 @@ BASE=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) ||
   BASE=$(git symbolic-ref --quiet --short HEAD)
 
 # Create shared horde worktree
-HORDE_ROOT=".claude/worktrees/horde-$(date +%s)"
+HORDE_ROOT=".hordev/worktrees/horde-$(date +%s)"
 git worktree add "$HORDE_ROOT" "$BASE" -b "horde/run-$(date +%s)"
 cd "$HORDE_ROOT"
 
@@ -75,22 +82,26 @@ Create separate worktrees only when agents will:
 For each agent needing isolation:
 
 ```bash
-AGENT_WORKTREE=".claude/worktrees/agent-$AGENT_NAME"
+AGENT_WORKTREE=".hordev/worktrees/agent-$AGENT_NAME"
 git worktree add "$AGENT_WORKTREE" "$BASE" -b "horde/agent-$AGENT_NAME"
 ```
 
 Each agent owns its worktree directory and branch. Keep it isolated: do NOT access files across worktrees.
 
-### Agents never call EnterWorktree
+### Agents never change session isolation
 
-A session has one isolation pin, and dispatched agents share it. Three race
-candidates each called `EnterWorktree` on their own path; every call moved the
-pin, refused the siblings' writes, and moved the orchestrator's cwd with it.
-The orchestrator creates every worktree before dispatch and hands each agent an
-absolute path to work at. If the harness can isolate an agent itself (for
-Claude Code, `isolation: "worktree"` on the Agent call), use that instead of a
-pre-made path. Either way, the prompt forbids `EnterWorktree` in its
-prohibitions.
+Some runtimes share session isolation across agents. Moving that isolation from
+one agent can redirect the orchestrator and invalidate sibling agents' write
+permissions. The orchestrator creates every worktree before dispatch and hands
+each agent an absolute path to work at. Every shell command and file operation
+must target that assigned path; a cwd change in one call may not persist to the
+next.
+
+If the runtime supports independent per-agent worktree isolation, use the active
+adapter's documented mechanism instead of a pre-made path. Either way, the
+prompt forbids changing session isolation after dispatch. Tool-specific calls
+belong in [Claude Code](../../adapters/claude.md) or
+[Codex](../../adapters/codex.md), not in the shared prompt.
 
 ## Sibling Repositories
 
@@ -168,7 +179,7 @@ git log --oneline -1  # Note the SHA
 
 **Always:**
 - Run `git worktree list` at the start to confirm the horde's isolation.
-- Pass `$HORDE_ROOT` or `$AGENT_WORKTREE_N` to all dispatched agents as an absolute path. They work there and never call `EnterWorktree`.
+- Pass `$HORDE_ROOT` or `$AGENT_WORKTREE_N` to all dispatched agents as an absolute path. They work there and never change session isolation.
 - Commit and verify each agent's work before removing its worktree.
 
 ## Run Lifecycle

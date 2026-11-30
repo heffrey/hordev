@@ -4,3 +4,9 @@
 
 # Worktrees created by isolating-horde-workspaces during a run.
 .claude/worktrees/
+
+# Runtime-neutral worktree layout.
+.hordev/worktrees/
+
+# Python launcher test bytecode.
+__pycache__/

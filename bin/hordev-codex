@@ -1,0 +1,15 @@
+#!/bin/sh
+# Launch this Hordev checkout through Codex; --install performs one-time plugin setup.
+set -eu
+HORDEV_DIR="${HORDEV_DIR:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
+HORDEV_PYTHON="${HORDEV_PYTHON:-python3}"
+if ! command -v "$HORDEV_PYTHON" >/dev/null 2>&1; then
+  echo 'hordev-codex: Python 3.11 or newer is required' >&2
+  exit 1
+fi
+if [ ! -f "$HORDEV_DIR/scripts/launch-codex.py" ]; then
+  echo "hordev-codex: launcher not found at $HORDEV_DIR (set HORDEV_DIR)" >&2
+  exit 1
+fi
+export HORDEV_DIR
+exec "$HORDEV_PYTHON" "$HORDEV_DIR/scripts/launch-codex.py" "$@"

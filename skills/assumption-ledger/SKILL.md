@@ -91,10 +91,12 @@ made on their behalf and then hidden. That is the failure this ledger exists to
 prevent, and it has happened in prompts where no spec mentioned the ID at all.
 
 Write the entry first, then cite it. Before any wave is dispatched, run
-`check-ids.sh` from this skill's directory:
+the helper at its loaded plugin path. Stay in the project directory so `.hordev`
+still names the run's artifacts; initialize the adapter's resolved `HORDEV_*`
+values in this shell call:
 
 ```bash
-check-ids.sh .hordev      # fails on any cited ID with no "## <ID>:" heading
+bash "$HORDEV_ROOT/skills/assumption-ledger/check-ids.sh" .hordev
 ```
 
 It reads every artifact under `.hordev/` except the run log, including the

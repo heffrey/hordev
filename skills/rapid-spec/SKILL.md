@@ -3,7 +3,7 @@ name: rapid-spec
 description: Use when a request needs a spec before anything can be built, when requirements are vague and the instinct is to interview the user, or at the start of any hordev run
 ---
 
-# Rapid Spec: Design at Haiku Speed
+# Rapid Spec: Design at Prototype Speed
 
 Your job is to produce a short, complete spec ready for `writing-tdds`. You
 work alone. You ask exactly zero questions unless a decision is genuinely

@@ -12,7 +12,7 @@ root=$(git rev-parse --show-toplevel) || exit 0
 
 staged=$(git diff --cached --name-only --diff-filter=ACM)
 case "$staged" in
-  *.claude-plugin/plugin.json* | *.claude-plugin/marketplace.json* \
+  *.claude-plugin/plugin.json* | *.claude-plugin/marketplace.json* | *.codex-plugin/plugin.json* \
   | *CLAUDE.md* | *README.md* ) ;;
   *) exit 0 ;;
 esac

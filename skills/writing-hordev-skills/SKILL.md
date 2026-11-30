@@ -15,7 +15,7 @@ Your description is the ONLY text a model sees when deciding whether to load you
 |-----|-----|------|
 | "Handles async test flakiness by waiting for conditions instead of sleep" | Summarizes the approach; agent may stop reading | "Use when tests race, hang, or pass/fail inconsistently" |
 | "A guide to writing hordev skills with TDD" | Says what it is | "Use when authoring new skills or editing existing ones" |
-| "For state management" | Too vague | "Use when managing shared state across parallel subagents" |
+| "For state management" | Too vague | "Use when managing shared state across parallel agents" |
 
 Start with "Use when" and list concrete symptoms or situations. Add keywords an agent would search for (error messages, tool names, symptoms).
 
@@ -121,6 +121,15 @@ For discipline skills: Does a fresh model comply under pressure (time constraint
 hordev is open source. Skills are read by strangers. No machine-specific paths
 (no `/Users/<name>/`, no `/home/<name>/`), no personal references, no assumed
 local setup. Use paths relative to the project root, or abstract examples.
+
+## Runtime portability
+
+Write shared instructions using agent roles and workflow outcomes. Keep concrete
+model identifiers, agent APIs and lifecycle configuration in
+[Claude Code](../../adapters/claude.md) or [Codex](../../adapters/codex.md).
+Do not assume context inheritance, messaging, worktree isolation or concurrency
+is identical across runtimes. State the invariant; let the adapter name the tool.
+Use the adapter-resolved `$HORDEV_HOME` for user-level state.
 
 ## Word Count
 

@@ -1,0 +1,26 @@
+{
+  "name": "hordev",
+  "description": "Shared skills for Claude Code and Codex: fast specs and TDDs, parallel agents, verification and reflection.",
+  "version": "0.8.5",
+  "author": {
+    "name": "Jeffrey Whiteside",
+    "url": "https://github.com/heffrey"
+  },
+  "homepage": "https://github.com/heffrey/hordev",
+  "repository": "https://github.com/heffrey/hordev",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "parallel-agents",
+    "prototyping",
+    "tdd",
+    "spec",
+    "orchestration"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "interface": {
+    "displayName": "Hordev",
+    "shortDescription": "Build-first development with parallel agents"
+  }
+}

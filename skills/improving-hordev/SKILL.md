@@ -100,11 +100,19 @@ hordev's speed bet. Two identical failures is a signal hordev is missing a rule.
 **Count by CLASS, across every run you can see.** A failure that happens once in
 each of two projects is a repeat, and a per-log count never shows it. The `Stop`
 hook appends every run log it finds to a user-level index,
-`~/.claude/hordev/runs.md`, one path per line. Read those logs as well as the
+`$HORDEV_HOME/runs.md`, one path per line. Read those logs as well as the
 ones you were handed.
 
-**Validate before you tally.** Run `validate-run-log.sh` from this skill's
-directory on every log first. A malformed entry is not counted; it is reported
+**Validate before you tally.** Initialize the adapter's resolved `HORDEV_ROOT`,
+`HORDEV_RUNTIME` and user-level `HORDEV_HOME` in each helper shell call; hook
+exports do not carry into later calls. Run the validator at its absolute plugin
+path on every log first:
+
+```bash
+bash "$HORDEV_ROOT/skills/improving-hordev/validate-run-log.sh" /absolute/path/to/run-log.md
+```
+
+Stay in the project directory when passing project-relative log paths. A malformed entry is not counted; it is reported
 at the top of your proposal with the problems the validator printed, then
 classified by reading so it still reaches the tally. A log that needed that has
 itself earned a `format-drift` entry.
@@ -112,8 +120,8 @@ itself earned a `format-drift` entry.
 Then run `tally-classes.sh` over the lot:
 
 ```bash
-tally-classes.sh                 # every log in the index
-tally-classes.sh a.md b.md       # just these
+bash "$HORDEV_ROOT/skills/improving-hordev/tally-classes.sh"             # index
+bash "$HORDEV_ROOT/skills/improving-hordev/tally-classes.sh" a.md b.md   # explicit logs
 ```
 
 It prints each class with its entry count, how many distinct logs it appears
@@ -212,18 +220,21 @@ reviewable in git history. Two things catch people here:
 
 - **A release goes through `scripts/version.sh <x.y.z>`**, then a
   `Release x.y.z` commit and an annotated tag. Never bump a version string by
-  hand: it lives in four files, and the pre-commit hook rejects a commit where
+  hand: the version tool owns every manifest and documentation version site,
+  and the pre-commit hook rejects a commit where
   they disagree.
-- **A committed amendment does not reach the session that made it.** Sessions
-  load skills from the plugin cache, which refreshes when the plugin updates
-  from the marketplace, not when the clone changes. Reloading skills reports
-  no changes until then. Say so when you report the amendment, rather than
-  letting the user assume the running session already follows it.
+- **Refresh depends on installation.** A native plugin session reads its cached
+  package; editing the source clone does not refresh that package. For the
+  Codex launcher, rerun `bin/hordev-codex --install` after edits, review changed
+  hooks, and start a fresh session. For a direct clone or symlink install,
+  edits reach the next skill read or session as the runtime permits. Text already
+  loaded in the current conversation does not change itself. State which path
+  applies when reporting an amendment.
 
 **Installed from the marketplace** (skills live under the plugin cache): do
 NOT edit them. That directory is not version controlled and is overwritten on
 the next plugin update, so the edit looks applied and then vanishes. Instead
-append the proposed amendment to `~/.claude/hordev/proposed-amendments.md`, in
+append the proposed amendment to `$HORDEV_HOME/proposed-amendments.md`, in
 the hordev home beside `runs.md` (`$HORDEV_HOME` when set; create the directory
 if it is missing), in this form:
 
@@ -259,12 +270,12 @@ NEW:
 ## Guardrails against runaway self-modification
 
 - **No mid-run edits.** Finish the current run. Log the failure. Amend next cycle.
-- **No subagent edits.** Only the orchestrator edits skills; a Reflect agent
+- **No dispatched-agent edits.** Only the orchestrator edits skills; a Reflect agent
   proposes (see Two jobs, two owners). This is the boundary that keeps hordev
   from rewriting itself while nobody is reading.
 - **Version control only.** All edits in git. No hidden tweaks.
 - **Proposals live at the user level, never in a project.** Always
-  `~/.claude/hordev/proposed-amendments.md`, whatever project the run was in and however
+  `$HORDEV_HOME/proposed-amendments.md`, whatever project the run was in and however
   hordev is installed. hordev is amended from its clone, so a proposal written
   into a project's `.hordev/` is scattered, copied into every worktree, and never
   applied. `tests/amendments-location.test.sh` enforces this.

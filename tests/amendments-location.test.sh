@@ -13,10 +13,10 @@ stray=$(grep -rn 'proposed-amendments' "$REPO/skills" "$REPO/hooks" "$REPO/scrip
 assert_empty "no skill, hook or script puts proposals in a project" "$stray"
 
 skill=$(tr '\n' ' ' < "$REPO/skills/improving-hordev/SKILL.md" | tr -s ' ')
-assert_contains "improving-hordev names the user-level file" "$skill" '~/.claude/hordev/proposed-amendments.md'
+assert_contains "improving-hordev names the user-level file" "$skill" '$HORDEV_HOME/proposed-amendments.md'
 assert_contains "improving-hordev states the standing rule" "$skill" 'Proposals live at the user level, never in a project.'
 
 stage=$(tr '\n' ' ' < "$REPO/skills/using-hordev/SKILL.md" | tr -s ' ')
-assert_contains "using-hordev's Reflect stage writes the user-level file" "$stage" '~/.claude/hordev/proposed-amendments.md'
+assert_contains "using-hordev's Reflect stage writes the user-level file" "$stage" '$HORDEV_HOME/proposed-amendments.md'
 
 finish

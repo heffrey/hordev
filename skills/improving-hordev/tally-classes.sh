@@ -5,7 +5,7 @@
 #   tally-classes.sh               every log listed in the user-level index
 #   tally-classes.sh a.md b.md     just these logs
 #
-# The index is ${HORDEV_HOME:-~/.claude/hordev}/runs.md, one path per line,
+# The index is $HORDEV_HOME/runs.md (runtime-env.sh resolves the default), one path per line,
 # appended to by hooks/reflect.sh. The vocabulary is read from the table in this
 # skill's SKILL.md, so there is one list and it cannot drift from this script.
 #
@@ -13,7 +13,8 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-INDEX="${HORDEV_HOME:-${HOME:-}/.claude/hordev}/runs.md"
+. "$HERE/../../scripts/runtime-env.sh"
+INDEX="$HORDEV_HOME/runs.md"
 
 vocabulary=$(sed -n '/^### CLASS vocabulary/,/^### Example/p' "$HERE/SKILL.md" \
   | grep -oE '^\| `[a-z-]+` \|' | tr -d '|` ')

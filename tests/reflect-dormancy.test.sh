@@ -76,7 +76,7 @@ out=$(hook "$S")
 assert_contains "a recurring class wakes reflection" "$out" '"decision":"block"'
 assert_contains "and names the class" "$out" 'agent-git reached the recurring bar'
 assert_contains "and the log that grew" "$out" 'run3/.hordev/run-log.md grew'
-assert_contains "and still quotes the Reflect procedure" "$out" 'Dispatch one sonnet agent with the improving-hordev skill text'
+assert_contains "and still quotes the Reflect procedure" "$out" 'Dispatch one bounded-judgment agent with the improving-hordev skill text'
 [ ! -e "$S/home/dormant" ] && pass "dormant marker removed on waking" || fail "dormant marker removed on waking"
 
 out=$(hook "$S")

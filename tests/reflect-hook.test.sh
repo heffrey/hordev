@@ -71,13 +71,13 @@ assert_contains "project dir inside a worktree still scans the whole project" "$
 
 # One owner for reflection: the hook quotes using-hordev's Reflect stage word
 # for word. If either side is edited alone, this fails.
-SENTENCE='Dispatch one sonnet agent with the improving-hordev skill text and the run log paths. It appends to ~/.claude/hordev/proposed-amendments.md under a heading naming the project, and edits no skill; you apply or decline what it proposes.'
+SENTENCE='Dispatch one bounded-judgment agent with the improving-hordev skill text and the run log paths. It appends to $HORDEV_HOME/proposed-amendments.md under a heading naming the project, and edits no skill; you apply or decline what it proposes.'
 stage=$(tr '\n' ' ' < "$REPO/skills/using-hordev/SKILL.md" | tr -s ' ')
 assert_contains "using-hordev states the Reflect procedure" "$stage" "$SENTENCE"
 entry >> "$Q/.hordev/run-log.md"   # $Q was reflected above; grow it again
 out=$(run_hook "$Q")
 assert_contains "hook reason quotes that procedure exactly" "$out" "$SENTENCE"
-count=$(grep -rlF 'Dispatch one sonnet agent with the improving-hordev skill text' "$REPO/skills" | wc -l | tr -d ' ')
+count=$(grep -rlF 'Dispatch one bounded-judgment agent with the improving-hordev skill text' "$REPO/skills" | wc -l | tr -d ' ')
 assert_status "procedure appears in exactly one skill" "$count" 1
 
 # A grown log that fails the validator is named for rewriting; a clean one is not.

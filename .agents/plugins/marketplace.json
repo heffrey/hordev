@@ -1,0 +1,20 @@
+{
+  "name": "hordev-local",
+  "interface": {
+    "displayName": "Hordev local development"
+  },
+  "plugins": [
+    {
+      "name": "hordev",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -5,13 +5,32 @@ description: Use when starting any conversation - establishes the hordev posture
 
 # Using hordev
 
-<SUBAGENT-STOP>
-If you were dispatched as a subagent to execute a specific task, ignore this skill.
+<DISPATCHED-AGENT-STOP>
+If you were dispatched as an agent to execute a specific task, ignore this skill.
 Do the task you were given.
-</SUBAGENT-STOP>
+</DISPATCHED-AGENT-STOP>
 
 hordev is a build-first skill library. It assumes the fastest route to a correct
 answer is a running prototype, not a longer conversation.
+
+## Runtime adapter
+
+Before orchestrating, read the adapter for the active runtime:
+[Claude Code](../../adapters/claude.md) or [Codex](../../adapters/codex.md).
+Use `HORDEV_RUNTIME` when provided; otherwise identify the host from its available
+tools. The adapter maps workflow roles to available models, agent tools, skill
+loading, lifecycle hooks and the user-level `$HORDEV_HOME` directory. Resolve
+that directory to an absolute user-level path. Resolve `HORDEV_ROOT` from the
+actual loaded skill path, not the consumer project's cwd. Include the resolved
+root, runtime and state directory in worker prompts that use helpers. Hook
+exports affect only the hook subprocess: every helper shell call must set these
+values again as the adapter directs. Do not send one runtime's model aliases or
+tool calls to another.
+
+Keep these shared instructions as the workflow. The adapter supplies its runtime
+mechanics, within the user's instructions, configured permissions and available
+capabilities. If delegation is unavailable, perform the stages yourself and say
+which parallel work could not run.
 
 ## The posture
 
@@ -43,7 +62,8 @@ the `rapid-spec` question budget, and even that states its default and keeps
 building rather than blocking.
 
 **Parallelism is the default, not an optimization.** If work can be cut into
-independent pieces, cut it and dispatch the pieces at once. A sequential plan
+independent pieces, cut it and dispatch up to the available agent slots at once.
+Refill slots as independent tasks finish. A sequential plan
 needs a reason: a real data dependency, or a shared file two agents would both
 write. "It felt simpler" is not a reason.
 
@@ -114,18 +134,19 @@ empty, never to save time — each one is already sized for speed.
 
 ## Who runs what
 
-You are the orchestrator. You stay on `opus` for the whole run and you are the
-only thing that dispatches, advances the chain, or talks to the user. Skills do
+You are the orchestrator. Use the orchestration-and-QA model role throughout
+the run. You alone dispatch, advance the chain, and talk to the user. Skills do
 not invoke each other — you invoke them, in order, as work returns.
 
-A dispatched agent cannot see this conversation, cannot ask the user anything,
-and cannot hand off to the next stage. So:
+An agent may inherit conversation context or support follow-up messages, depending
+on the runtime. Its prompt must still be self-contained. It reports questions and
+results to you; it does not interview the user or advance the pipeline. So:
 
 1. **Extract.** You ask `rapid-spec`'s 0-2 questions yourself, if any earn a
-   slot. Then dispatch one `haiku` agent with the `rapid-spec` skill text, the
+   slot. Then dispatch one volume agent with the `rapid-spec` skill text, the
    request, and the answers inlined. It returns a path to
    `.hordev/specs/<feature-name>.md`. It does not talk to the user.
-2. **Design.** Dispatch one `haiku` agent with the `writing-tdds` skill text and
+2. **Design.** Dispatch one volume agent with the `writing-tdds` skill text and
    the spec path. It returns a path to `.hordev/tdds/<feature-name>.md`.
 3. **Cut.** You run `decomposing-for-hordes` yourself. Then set up isolation per
    `isolating-horde-workspaces` — one worktree for this track of work — before
@@ -134,26 +155,28 @@ and cannot hand off to the next stage. So:
 4. **Swarm.** You dispatch the horde, then run `reconciling-horde-output`
    yourself when it returns.
 5. **Verify.** You run `horde-qa` yourself.
-6. **Reflect.** Dispatch one sonnet agent with the improving-hordev skill text
-   and the run log paths. It appends to ~/.claude/hordev/proposed-amendments.md under
+6. **Reflect.** Dispatch one bounded-judgment agent with the improving-hordev skill text
+   and the run log paths. It appends to $HORDEV_HOME/proposed-amendments.md under
    a heading naming the project, and edits no skill; you apply or decline what
    it proposes.
 
    This is the only description of how reflection runs. The `Stop` hook
    (`hooks/reflect.sh`) is a trigger: when a run log has grown it quotes the
-   sentence above and names the logs, and that is all it does. Once hordev has
+   sentence above and names the logs; it does not run the Reflect agent itself.
+   It also indexes logs, deduplicates entries, and checks convergence. Once hordev has
    converged it goes quiet on its own; `improving-hordev` defines when. Editing a skill
    stays yours — the one guardrail against hordev quietly rewriting itself.
-   Sonnet rather than opus because the output is a proposal you read before
+   Bounded judgment suffices because the output is a proposal you read before
    applying; a wrong tally costs a read, not a corrupted library.
 
 If a stage's agent returns something unusable, re-dispatch a fresh agent with an
-amended prompt. There is no resuming a finished agent — it has no context left
-to resume into.
+amended prompt. A fresh retry avoids repeating the failed approach. When the
+runtime supports messaging or resuming an agent, use it for targeted clarification;
+do not depend on it to recover context that was never supplied.
 
 ## Finishing a run
 
-`horde-qa`'s report is the run's final output. It must carry three things,
+`horde-qa`'s report is the run's completion report. It must carry three things,
 because the user approved nothing along the way and this is where they find out
 what was decided for them:
 
@@ -163,20 +186,25 @@ what was decided for them:
 
 Do not merge or delete the branch yourself. Hand it over.
 
-Then dispatch Reflect. It runs after the report, not before — the user gets
-their answer first, and the reflection lands as a separate, smaller message
-naming what repeated and what it proposes. If nothing repeated, it says so in
-one line and proposes nothing; a run that only failed in new ways has not
-earned an amendment.
+Publish the QA report as a progress update, then dispatch Reflect while the
+turn is still active. The runtime adapter maps progress and terminal responses;
+do not end the turn while a required stage remains. If progress messages are
+unavailable, complete Reflect before sending the terminal response.
+
+Reflect reports what repeated and what it proposes. If nothing repeated, say so
+in one line and propose nothing; a run that only failed in new ways has not
+earned an amendment. The final response summarizes verification, assumptions,
+branch and reflection outcome so it stands on its own.
 
 ## Going wide
 
 When the right approach is genuinely unknown, the horde goes wide instead of
-deep: `racing-prototypes` builds two to four competing versions at once and
-picks a winner on evidence. Breadth is half of hordev's bet, not a special case.
+deep: `racing-prototypes` builds two to four competing versions, concurrently
+within the runtime's slot limit, and picks a winner on evidence. Breadth is half
+of hordev's bet, not a special case.
 
 It sits between Design and Cut: one spec, one TDD shared by every candidate, one
-`haiku` agent per candidate in its own worktree. The winner then continues
+volume agent per candidate in its own worktree. The winner then continues
 through the normal chain — Cut and Swarm if it still needs a horde to finish,
 otherwise straight to Verify.
 
@@ -200,19 +228,21 @@ Supporting skills, used at any stage:
 
 Model choice is architecture here, not a per-task judgment call.
 
-| Work | Model | Why |
+| Work | Model role | Why |
 |---|---|---|
-| Specs, TDDs, implementation tasks | `haiku` | High volume, well-scoped, template-shaped. Speed and parallelism beat polish; QA catches the rest. This is what makes horde-sized fan-out affordable. |
-| Reflect; bounded judgment on existing code — removing or reshaping a feature across files others wrote, scaffolding choices such as framework and dependency versions, user-facing copy where tone carries risk | `sonnet` | Bounded, but a wrong result is a judgment no TDD test catches. Haiku's costly misses here: a new app scaffolded on React 18 beside a Next 16 app on 19, and a siren emoji marking a person in distress in a mental-health UI. |
-| Orchestration, decomposition, reconciliation, QA | `opus` | Judgment-heavy and expensive to get wrong. QA lives here because nothing else is checking the design. |
+| Specs, TDDs, implementation tasks | volume | High volume, well-scoped, template-shaped. Speed and parallelism beat polish; QA catches the rest. This is what makes horde-sized fan-out affordable. |
+| Reflect; bounded judgment on existing code — removing or reshaping a feature across files others wrote, scaffolding choices such as framework and dependency versions, user-facing copy where tone carries risk | bounded judgment | Bounded, but a wrong result is a judgment no TDD test catches. Cheap models' costly misses here: a new app scaffolded on React 18 beside a Next 16 app on 19, and a siren emoji marking a person in distress in a mental-health UI. |
+| Orchestration, decomposition, reconciliation, QA | orchestration-and-QA | Judgment-heavy and expensive to get wrong. QA lives here because nothing else is checking the design. |
 
-A task belongs on `sonnet` when you can state its end state in a sentence but
-cannot write a test that fails if it is done tastelessly or on the wrong
-version. If a test could catch it, it is `haiku` work; if it decides the shape
+A task needs bounded judgment when you can state its end state in a sentence
+but cannot write a test that fails if it is done tastelessly or on the wrong
+version. If a test could catch it, it is volume work; if it decides the shape
 of the run, it is yours.
 
-Set `model` explicitly when dispatching. Do not inherit the session default —
-the split has to hold regardless of how the session was configured.
+Resolve each role through the active runtime adapter before dispatch. Set the
+model explicitly when the runtime supports it and session instructions allow it;
+otherwise use the configured agent or inherited model and report that limitation.
+Never invent a model alias or bypass a configured model restriction.
 
 ## Red flags
 
@@ -242,8 +272,9 @@ A run leaves these behind, in the project root:
 | `.hordev/dispatch/<task>.md` | `dispatching-hordes` | Every agent prompt, exactly as sent |
 | `.hordev/run-log.md` | all stages | What went wrong, for `improving-hordev` |
 
-One file lives outside the project: `~/.claude/hordev/proposed-amendments.md`, the
-amendments Reflect proposes, collected from every project in one place because
+The runtime adapter resolves `$HORDEV_HOME` to user-level state outside the
+project. `$HORDEV_HOME/proposed-amendments.md` holds the amendments Reflect
+proposes, collected from every project in one place because
 they are applied in the hordev clone, not in the project that found them.
 
 ## Where hordev differs from superpowers
