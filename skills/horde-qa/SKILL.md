@@ -197,9 +197,10 @@ Cheapest invalidation first: the suite (checklist 0-2), then the real path
    - **On real data, in the user's timezone.** Run each new or changed UI
      against the seeded database, not only fixture objects, and look at rows
      whose optional columns are null. Check every page that renders a date
-     or time once in a browser context with `timezoneId:
-     "America/Los_Angeles"`, and treat date-only (`@db.Date`) columns as UTC
-     days. A version preview read "v1.0" for both choices on half the seeded
+     or time once in a browser context whose `timezoneId` is west of UTC
+     (`"America/Los_Angeles"`, or the user's own zone if it differs), and
+     treat date-only columns (Prisma's `@db.Date`, SQL `DATE`) as UTC days.
+     A version preview read "v1.0" for both choices on half the seeded
      policies, and every date-only field showed the previous day in US
      timezones; fixtures hid both.
    - **Against the reference, not a round trip.** A literal taken from a

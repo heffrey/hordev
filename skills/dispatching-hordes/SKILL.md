@@ -322,7 +322,7 @@ When agents finish, you're ready to reconcile immediately instead of re-deriving
 ### Bound every command you run that can block
 
 A blocked command stalls the whole run while nothing reports it:
-- Network calls (git push, fetch, gh, curl) get `timeout 60`.
+- Network calls (git push, fetch, gh, curl) get a 60-second bound: `timeout 60` where it exists (stock macOS has none; Homebrew coreutils installs it as `gtimeout`), or the tool's own limit (`curl --max-time 60`).
 - Commands that might read stdin get `< /dev/null`.
 - Anything run in the background gets a check at a stated time, not "when it finishes".
 - A call with no output after twice its normal duration is stuck. Kill it and retry once with the bound; do not wait.
