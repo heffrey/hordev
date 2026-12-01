@@ -30,6 +30,19 @@ An `.env.local`, a `docker-compose.yml`, a `project.yml`. Two writers here do no
 merge badly — one silently replaces the other's working state, and the product keeps
 running while showing the wrong thing.
 
+**3a. Files outside every task's OUTPUT that a task's change forces edits in.**
+These are shared files too. They include:
+- registries that a new route, page or permission must appear in: an authz map, a route manifest, a nav list, a barrel file;
+- every test, e2e spec, inventory entry or storyboard that mentions a label, route, copy string or required field the task renames or tightens;
+- anything that mentions a feature the task turns off, gates, defaults differently or removes.
+
+Before cutting, grep the repo for tests that enumerate routes or pages, and for the user-visible strings, routes and flag names the spec changes. Each file you find must be one of these:
+- yours in Wave 0, pre-registered or updated from the contract;
+- owned by exactly one task, and named in the prompt of every task that affects it;
+- listed in each affecting task's prompt under "Needs from orchestrator", with time reserved for you to make the edit.
+
+A flag that defaults to off broke 7 unit tests, two e2e specs and an inventory entry, none of them in its task's OUTPUT. All of it was predictable from one grep for the feature's tab name.
+
 **4. Live external state.** A database, a running dev server, a port, a cloud
 project. Two tasks that both run migrations, or both restart a server, or both
 `db reset`, are colliding even though they share no file.
@@ -131,6 +144,36 @@ the root `tsconfig` and `eslint` excludes, which are **yours**, in Wave 0.
 
 1–5 run at once. Task 2 imports 3 and 4 without modifying them. Task 5 would have
 broken 1–4's typecheck if task 0 had not existed.
+
+## Wave 0 is done when it has run, not when it is written
+
+What you write before dispatch (schema, migrations, contract files, shared
+components, the formats you prescribe) is the
+input every task compiles against, so it gets the checks the tasks will get,
+before they go out:
+
+- **Apply every new migration to a scratch database.** A migration generated
+  with `npx prisma migrate diff ... > migration.sql` captured npx's echoed
+  command as its first line; both migrations failed on a real database while
+  every unit test passed, and the tasks built on them were already done.
+- **Run the production build once with the contract files in place.** A shared
+  label file imported the full ORM client and was imported by a client
+  component; typecheck and tests were green and the build failed.
+- **Never send a generator's output through npx and a shell `>`.** Use the
+  tool's own output flag or its silent mode, then read the file's first lines.
+- **Render every shared component the cut names, once, before dispatch.** When
+  tasks will adopt components from a shared wrapper or design-system module
+  you own, mount each one in the test renderer without the app's providers,
+  run the accessibility check on it, and fix what fails in the wrapper first.
+  A missing provider or an unlabelled control found by three agents became
+  three different workarounds, none of which they could fix at the source.
+- **Measure before prescribing a format.** When a brief prescribes an
+  allowlist, baseline, snapshot or budget format for violations or coverage,
+  run the check once on the real pages and size the format to the count it
+  finds. A per-element allowlist designed blind met 1278 elements on the first
+  run, after the track was already briefed.
+
+Only then dispatch the wave that depends on it.
 
 ## Handoff to `dispatching-hordes`
 

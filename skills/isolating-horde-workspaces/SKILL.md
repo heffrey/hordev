@@ -47,6 +47,20 @@ git rev-parse --git-dir  # Should show worktree path, not .git
 
 All agents in this run work in `$HORDE_ROOT`. Their ownership is enforced by their task assignment in `dispatching-hordes`.
 
+**Setup is not done until the worktree can run and typecheck.** A fresh worktree
+has none of the main checkout's untracked files. Before dispatching:
+
+- Give it an env file. Copy the main checkout's; when policy forbids reading
+  it, seed one from the committed sample (`.env.sample`, `.env.example`).
+- Run code generation (ORM clients, typegen, protobufs) **unsilenced** and
+  check it printed success. A silenced generator that fails leaves a tree
+  where every typecheck fails.
+- Install the repo's git hooks if they live outside `.git/hooks`.
+
+An agent that finds a missing env file or generated client mid-task stalls or
+works around it. Missing env files stalled screenshots for half an hour twice,
+and a silenced generator failed the typecheck in four fresh worktrees.
+
 ## Per-Agent Isolation: When and How
 
 Create separate worktrees only when agents will:

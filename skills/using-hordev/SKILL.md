@@ -191,6 +191,8 @@ Supporting skills, used at any stage:
 - `assumption-ledger` — recording what you decided instead of asking.
 - `horde-status` — reporting where a run stands: stage, agents in flight,
   and the ledger the user never approved.
+- `horde-total-progress` — counting a whole workstream's merged and remaining
+  PRs, projecting its finish date from velocity, and charting it as a gantt.
 - `improving-hordev` — turning a failed run into a changed skill.
 - `writing-hordev-skills` — authoring or editing skills in this library.
 

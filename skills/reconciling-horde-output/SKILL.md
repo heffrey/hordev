@@ -138,6 +138,16 @@ When reconciliation is complete:
 **Do not deploy.** Hand off to `horde-qa`, which runs a fuller test suite,
 acceptance criteria, and performance checks that reconciliation does not cover.
 
+## Landing a batch
+
+A green PR is green against the main it branched from, not against the batch.
+When several horde PRs land in the same window, merge last the ones that add or
+change a repo-wide ratchet (coverage tests, budgets, allowlists, snapshots, axe
+or lint baselines): each is correct alone and wrong against what the others add.
+Update each onto main and wait for its CI between merges. After the last merge,
+run the slowest integration suite on main, or use a merge queue that does,
+before reporting the batch landed or main green.
+
 ## Log what went wrong
 
 Append an entry to `.hordev/run-log.md` (format in `improving-hordev`)

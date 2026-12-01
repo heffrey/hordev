@@ -6,6 +6,59 @@ log. A failure seen twice earns a rule; seen three times, a rewrite.
 Versions 0.2.0 through 0.4.0 were tagged retroactively. There is no release
 before 0.2.0.
 
+## 0.8.5 — 2026-11-30
+
+`green-but-broken` recurred: six entries in one project's run, from
+three root causes. Each cause gets a rule rather than one rewrite, because
+the existing QA step already caught every one of them; the rules move the
+catch earlier, to the stage that introduced the defect.
+
+- `dispatching-hordes`: a TDD unit is never re-scoped (the agent reports
+  BLOCKED instead), a modified file keeps every existing guard and its
+  existing tests, and the orchestrator reads the removed lines of each
+  modified file. When the brief keeps the typecheck from agents, the
+  orchestrator runs it per task as each returns.
+- `writing-tdds`: every route TDD has one unit against the real handler and
+  a scratch database, a not-found unit per lookup by id, and a
+  wrong-content-type unit per body parser.
+- `decomposing-for-hordes`: new section "Wave 0 is done when it has run" —
+  apply new migrations to a scratch database, run the production build with
+  contract files in place, and never pipe a generator through npx into a
+  file, before dispatching the wave that depends on them. The section also
+  renders every shared component once and measures before prescribing an
+  allowlist or baseline format.
+
+Other amendments from the same runs, each from a failure seen more than once:
+
+- `dispatching-hordes`: agents get a baseline directory to diff against
+  instead of git; `git stash` is forbidden by name, and the orchestrator
+  checks the stash list after each agent. Scratch files carry the task id.
+  Size each wave from measured CPU and memory headroom, not the load
+  average. Bound every command that can block (network timeouts,
+  `< /dev/null`, zsh `${b}:` refspecs).
+- `decomposing-for-hordes`: files outside every task's OUTPUT that a task's
+  change forces edits in (registries, tests naming a renamed string, anything
+  mentioning a gated feature) are shared surfaces; grep for them before
+  cutting.
+- `writing-tdds`: every success criterion and every surface a value appears
+  on gets its own unit.
+- `horde-qa`: drive every new interaction and screenshot the state it
+  produces; verify print output by rendering it, NOT DONE when it cannot
+  run; check UI on seeded data and in a timezone west of UTC; check copied
+  literals against their reference. When merging is approved, gate each
+  merge on a fresh check and wait for main's CI between merges.
+- `rapid-spec`: before handoff, check the delta against the default branch
+  and whether the build as read would deliver the request.
+- `reconciling-horde-output`: PRs green alone can be red together; land
+  ratchet changes last and run the slowest suite on main after a batch.
+- `isolating-horde-workspaces`: setup is done when the worktree can run and
+  typecheck (env file, unsilenced codegen, git hooks).
+
+New skill: `horde-total-progress` — merged versus remaining PRs for a whole
+workstream, a velocity projection in business days, and a gantt chart.
+
+Contributed by @DTrejo (#10).
+
 ## 0.8.4 — 2026-10-08
 
 `green-but-broken` cleared the recurring bar: four entries across two logs

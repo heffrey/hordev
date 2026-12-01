@@ -64,7 +64,7 @@ the winner, the other two continue as dashed lines labelled "kept". Caption:
 losing branches stay until you have seen them](assets/racing-prototypes.webp)
 
 Supporting skills: `prototype-first`, `racing-prototypes`, `assumption-ledger`,
-`horde-status`, `debugging-in-a-horde`, `isolating-horde-workspaces`,
+`horde-status`, `horde-total-progress`, `debugging-in-a-horde`, `isolating-horde-workspaces`,
 `improving-hordev`, `writing-hordev-skills`. `using-hordev` is the entrypoint, injected at session
 start by a hook.
 
@@ -136,7 +136,7 @@ Requires `bash`. Nothing else.
 
 ## Status
 
-Early. Version 0.8.4.
+Early. Version 0.8.5.
 
 The skills are written, and both hooks run inside live Claude Code sessions:
 `session-start.sh` injects the entrypoint skill at startup, and `reflect.sh`

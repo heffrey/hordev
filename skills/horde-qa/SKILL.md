@@ -144,6 +144,19 @@ Cheapest invalidation first: the suite (checklist 0-2), then the real path
      on launch reached a user's phone reported as fine, because the launch
      check was blocked and "installed" stood in for it. The simulator does not
      enforce signing, so it cannot stand in either.
+   - **Drive every new interaction and look at the state it produces.** For
+     every new or changed interactive UI, use it once in a browser and
+     screenshot the result, not the page at rest:
+     - Click the control from the scroll position it lives in, and confirm the
+       resulting message, panel or form is inside the viewport.
+     - Submit each new form and check the state after success: closed, reset,
+       data shown.
+     - Screenshot any new fixed or sticky element with the app-wide floating
+       widgets present.
+
+     Unit tests and axe do not place elements in the viewport. An edit-lock
+     warning passed both, but rendered under the page header, because the
+     Edit button floats over the scrolled body. Clicking Edit showed nothing.
    - STOP if core path breaks. Fix and verify.
    - "There is no runnable path" is not an answer until you have priced a
      synthetic client (a scripted HTTP caller, a software authenticator, a fake
@@ -173,6 +186,30 @@ Cheapest invalidation first: the suite (checklist 0-2), then the real path
    - **What could not be run, named as unverified.** A hook, a deploy-only
      integration, anything this session cannot execute goes in the report as
      not verified. A syntax or payload-shape check never stands in for it.
+   - **In the medium it ships in.** A claim about a style rule is not
+     evidence the rule applies: inline styles and specificity defeat rules
+     that look correct. Print-only output (print stylesheets, footers, page
+     breaks) is checked by rendering it: under Playwright,
+     `emulateMedia({ media: "print" })` and screenshot each page, or
+     `page.pdf()` and screenshot its pages. Do not depend on poppler or pypdf
+     being installed. If neither can run, report the print check as NOT DONE,
+     never as passed by CSS comparison.
+   - **On real data, in the user's timezone.** Run each new or changed UI
+     against the seeded database, not only fixture objects, and look at rows
+     whose optional columns are null. Check every page that renders a date
+     or time once in a browser context whose `timezoneId` is west of UTC
+     (`"America/Los_Angeles"`, or the user's own zone if it differs), and
+     treat date-only columns (Prisma's `@db.Date`, SQL `DATE`) as UTC days.
+     A version preview read "v1.0" for both choices on half the seeded
+     policies, and every date-only field showed the previous day in US
+     timezones; fixtures hid both.
+   - **Against the reference, not a round trip.** A literal taken from a
+     reference (a source document's wording, an RFC, a vendor API spec) is
+     checked against that reference: diff copied strings against the
+     document, and check a URL or format handed to another program against
+     its standard rather than by decoding it back. A table header was
+     reworded from the source policy, and mailto addresses were
+     percent-encoded where RFC 6068 keeps `@` literal.
 
 4. **TDD matches spec:** Line-by-line. For each requirement in spec, TDD tests
    it or explicitly assumes it won't be tested.
@@ -265,6 +302,25 @@ three things:
    `isolating-horde-workspaces`).
 
 Do not merge, push, or delete the branch. Hand it over and let the user decide.
+
+**When the user has approved merging, gate each merge in the same step.** Run
+one check immediately before every merge, never reuse an earlier reading, and
+merge only when all of these hold:
+
+- CI is green with nothing still running.
+- No review thread is unresolved, from humans or bots.
+- No human PR-level comment or review summary is newer than the author's last
+  reply. Inline threads are not the whole conversation.
+- The bot reviewer has re-run since the last push; it posts new findings after
+  each one.
+
+After a merge, wait for the default branch's CI to pass before the next merge:
+two PRs each green alone can break it together. Update the tracker only after
+the forge reports the PR merged, in a conditional, never as the next command in
+a sequence that continues on failure. Each of these was learned once: a merge on
+a stale reading 44 minutes after the bot re-posted, a reviewer's question in the
+conversation tab missed, two back-to-back merges that broke the default branch
+twice, and tickets marked done for merges that had not happened.
 
 ## Feeding Systemic Issues
 

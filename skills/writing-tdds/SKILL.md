@@ -74,6 +74,14 @@ the spec and this TDD — write tests to make behavior unambiguous.
 Good test names are specific (test_retry_stops_after_3_attempts, not
 test_retry_works). Concrete inputs, no mocks. One behavior per test.
 
+**Every criterion and every surface has a unit.** Each spec success criterion
+gets its own named unit. When the spec says one value appears on several
+surfaces (pages, lists, emails, exports), each surface gets a unit asserting
+what it renders; a unit on the shared helper does not cover its call sites.
+Before returning, list the criteria and surfaces against unit names and add
+any that are missing. A due-date state was tested in its helper and one view,
+and the page reviewers actually use showed a bare date.
+
 **Include an input that separates the plausible wrong behavior from the
 right one.** If every candidate implementation passes your examples, the suite
 defines nothing. A classifier tested only on inputs where the naive rule and the
@@ -100,6 +108,15 @@ asserted was absent.
 has a test where the call fails, and the failure is observable as a failure:
 an error, a status, a retry. A TDD that allows `[]` for both a failed lookup and
 an empty one lets the implementation store a timeout as "nothing here".
+
+**Route units reach the real handler once.** Every route TDD has one unit that
+runs the handler against a scratch database with nothing mocked below the
+route, a not-found unit for every lookup by id, and a wrong-content-type unit
+for every body parser. One feedback route shipped green with three defects
+that only a running server showed: file bytes passed as an `ArrayBuffer`
+where the ORM wanted a `Uint8Array` (500 on every upload), a JSON body to a
+multipart parser (500, not 400), and a retry on an unknown id answering
+`200 {ok: true}`.
 
 **Calendar days are local.** Date logic uses one local-date helper named in the
 TDD, never `new Date("YYYY-MM-DD")` or `toISOString().slice(0, 10)`, which are

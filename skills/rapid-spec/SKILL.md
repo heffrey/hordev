@@ -56,6 +56,21 @@ Before specifying any interface, read it in the source on the branch being
 built. Where source and documentation disagree, that disagreement is a finding
 to surface, not something to quietly resolve in favour of the docs.
 
+## Check the Reading Before Handoff
+
+Before step 5, do both checks and fix the spec rather than noting them.
+
+1. **Delta.** For every feature, page or route the spec treats as missing, or as
+   already present, open it on the default branch and say which it is: absent,
+   stub, or working. Scope only the delta from the working state. A stub counts
+   as absent, and a working feature is not rebuilt.
+2. **Reading.** Ask whether the build the spec describes, run to completion,
+   would deliver what the verbatim request asks for. If it would come out
+   near-empty, or would change something the request did not mention, the
+   reading is wrong: reread the request. Every element the spec adds that the
+   request does not name (a variable, a folder, a success criterion) is either a
+   ledger entry with a reason or removed.
+
 ## Probe Platform Gates Before the Spec Depends on Them
 
 A capability the platform grants rather than the code provides is checked on
@@ -177,6 +192,7 @@ The spec and ledger are your ONLY deliverable. Do NOT:
 | "This is tricky, I should ask for clarification" | Tricky means you decide, test, and fix. Ask only if reversing costs too much. |
 | "Should I add a question about Y?" | If you have time to ask, you have time to decide. Decide. |
 | "They might want Z later" | Might is a guess. You record it in assumptions; TDD flushes it. |
+| "My reading is stricter than the request's wording, but safer" | A reading that shrinks the build to almost nothing is a misread, not caution. Reread the request. |
 
 ## Battle cry
 
