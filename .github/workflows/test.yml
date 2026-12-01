@@ -1,0 +1,40 @@
+# Runs the hook and script suite, and checks the version string agrees across
+# every file that carries it. The pre-commit hook does the version check only
+# in clones that activated it; this covers fork PRs and everyone else.
+#
+# macOS is in the matrix on purpose: users' hooks run under its Bash 3.2.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      # The runner's PATH puts Homebrew's Bash 5 first. Tests call `bash`
+      # internally, so shadow it with the system 3.2 that users actually have.
+      - name: Use the system Bash 3.2
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/sysbash"
+          ln -s /bin/bash "$RUNNER_TEMP/sysbash/bash"
+          echo "$RUNNER_TEMP/sysbash" >> "$GITHUB_PATH"
+      - name: Show Bash version
+        run: bash --version | head -1
+      - name: Hook and script tests
+        run: bash tests/run.sh
+      - name: Version strings agree
+        run: scripts/version.sh
