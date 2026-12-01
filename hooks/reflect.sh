@@ -14,16 +14,17 @@
 #   2. Blocking on Stop can loop. The harness sets stop_hook_active when it is
 #      already continuing from a Stop hook; bail out then, or the session never
 #      ends.
-#   3. isolating-horde-workspaces puts every run in .claude/worktrees/<name>/,
-#      so the run log is almost never in the main checkout. A hook that looks
-#      only at <project>/.hordev/ is silent on exactly the runs it exists for.
-#      Look in both, and stamp each log beside itself so one worktree's
-#      reflection does not suppress another's.
+#   3. Runs live in worktrees, often outside the primary checkout. Scan Git's
+#      registered worktrees plus the conventional legacy and neutral paths.
+#      Stamp each log beside itself so one worktree's reflection does not
+#      suppress another's.
 #
 # Deliberately depends on nothing but bash and the POSIX tools every system has
 # (grep, sed, awk, sort). Never python, node, or jq: an earlier hook shelled out
 # to python3 and failed on every session where it was missing.
 set -uo pipefail
+
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/runtime-env.sh"
 
 input=$(cat 2>/dev/null || true)
 
@@ -32,10 +33,17 @@ case "$input" in
   *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) exit 0 ;;
 esac
 
-PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
-# A session isolated in a worktree may report the worktree as its project.
-# Reflection covers the whole project either way.
-ROOT="${PROJECT%%/.claude/worktrees/*}"
+# A Codex process may have been launched from a Claude shell. Do not let an
+# inherited Claude-specific variable redirect reflection into another project.
+case "$HORDEV_RUNTIME" in
+  codex) PROJECT="${HORDEV_PROJECT_DIR:-$PWD}" ;;
+  *) PROJECT="${HORDEV_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" ;;
+esac
+# A session may start in any registered worktree, including an external one.
+# The first porcelain entry is Git's primary checkout.
+ROOT=$(hordev_worktrees "$PROJECT" | head -n 1)
+ROOT="${ROOT:-${PROJECT%%/.claude/worktrees/*}}"
+ROOT="${ROOT%%/.hordev/worktrees/*}"
 
 json_escape() {
   local s=$1
@@ -50,7 +58,7 @@ json_escape() {
 # Every run log this hook sees goes into a user-level index, so Reflect can count
 # a failure class across projects instead of within one log. Best effort: a
 # read-only home costs the cross-run view, never the session.
-INDEX_DIR="${HORDEV_HOME:-${HOME:+$HOME/.claude/hordev}}"
+INDEX_DIR="$HORDEV_HOME"
 register() {
   [ -n "$INDEX_DIR" ] || return 0
   mkdir -p "$INDEX_DIR" 2>/dev/null || return 0
@@ -58,13 +66,22 @@ register() {
     printf '%s\n' "$1" >> "$INDEX_DIR/runs.md" 2>/dev/null || true
 }
 
-logs=""
-for log in "$ROOT/.hordev/run-log.md" "$ROOT"/.claude/worktrees/*/.hordev/run-log.md; do
-  # An unmatched glob stays literal and fails this test.
-  [ -r "$log" ] || continue
-  register "$log"
-  logs="$logs$log"$'\n'
-done
+# Keep legacy directories discoverable for runs created before Git registration,
+# then add all registered worktrees. One path is indexed only once.
+log_paths() {
+  local worktree log
+  for log in "$ROOT/.hordev/run-log.md" "$ROOT"/.claude/worktrees/*/.hordev/run-log.md "$ROOT"/.hordev/worktrees/*/.hordev/run-log.md; do
+    [ -r "$log" ] && printf '%s\n' "$log"
+  done
+  while IFS= read -r worktree; do
+    log="$worktree/.hordev/run-log.md"
+    [ -r "$log" ] && printf '%s\n' "$log"
+  done < <(hordev_worktrees "$PROJECT")
+}
+logs=$(log_paths | awk '!seen[$0]++')
+while IFS= read -r log; do
+  [ -n "$log" ] && register "$log"
+done <<< "$logs"
 
 # Self-improvement is meant to stop once hordev is good enough. improving-hordev
 # defines "good enough" (When reflection goes dormant); this implements it.
@@ -75,7 +92,7 @@ done
 MODE="${HORDEV_REFLECT:-auto}"
 RUNS="${HORDEV_CONVERGE_RUNS:-10}"
 PROJECTS="${HORDEV_CONVERGE_PROJECTS:-3}"
-PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+PLUGIN_ROOT="$HORDEV_ROOT"
 TALLY="$PLUGIN_ROOT/skills/improving-hordev/tally-classes.sh"
 VALIDATE="$PLUGIN_ROOT/skills/improving-hordev/validate-run-log.sh"
 KEYS="$PLUGIN_ROOT/skills/improving-hordev/entry-keys.sh"
@@ -125,8 +142,9 @@ recent_tally() {
   set --
   while IFS= read -r p; do set -- "$@" "$p"; done <<< "$window"
   printf 'LOGS %s\n' "$#"
-  printf 'PROJECTS %s\n' "$(printf '%s\n' "$window" |
-    sed -e 's#/\.claude/worktrees/.*##' -e 's#/\.hordev/run-log\.md$##' | sort -u | grep -c .)"
+  printf 'PROJECTS %s\n' "$(while IFS= read -r p; do
+    hordev_project_key "${p%/.hordev/run-log.md}"
+  done <<< "$window" | sort -u | grep -c .)"
   bash "$TALLY" "$@" 2>/dev/null
 }
 
@@ -168,7 +186,7 @@ esac
 # about every entry ever written.
 by_entry=""
 if [ -n "$SEEN" ]; then
-  if [ ! -e "$SEEN" ] && : >> "$SEEN" 2>/dev/null; then
+  if [ ! -e "$SEEN" ] && : 2>/dev/null >> "$SEEN"; then
     while IFS= read -r log; do
       [ -n "$log" ] || continue
       stamp="$(dirname "$log")/.reflected"
@@ -218,9 +236,11 @@ fi
 
 # The procedure is owned by using-hordev's Reflect stage. This text quotes it
 # word for word, and tests/reflect-hook.test.sh fails if the two drift.
-reason="$lead If a run is still in progress, finish it first. Then run the Reflect stage from using-hordev: Dispatch one sonnet agent with the improving-hordev skill text and the run log paths. It appends to ~/.claude/hordev/proposed-amendments.md under a heading naming the project, and edits no skill; you apply or decline what it proposes."
+procedure='Dispatch one bounded-judgment agent with the improving-hordev skill text and the run log paths. It appends to $HORDEV_HOME/proposed-amendments.md under a heading naming the project, and edits no skill; you apply or decline what it proposes.'
+reason="$lead If a run is still in progress, finish it first. Then run the Reflect stage from using-hordev: $procedure HORDEV_HOME is $HORDEV_HOME. HORDEV_ROOT is $HORDEV_ROOT. HORDEV_RUNTIME is $HORDEV_RUNTIME. Set these resolved values explicitly in each helper shell call; hook exports do not persist to agent tools."
 if [ -n "$malformed" ]; then
-  reason="$reason Malformed run log ($malformed): run skills/improving-hordev/validate-run-log.sh on it and rewrite the entries it names in the format improving-hordev defines, keeping what they say, before Reflect reads it. A class Reflect cannot parse is never counted."
+  printf -v validator_command 'bash %q' "$VALIDATE"
+  reason="$reason Malformed run log ($malformed): run $validator_command on each named log and rewrite the entries it names in the format improving-hordev defines, keeping what they say, before Reflect reads it. A class Reflect cannot parse is never counted."
 fi
 
 printf '{"decision":"block","reason":"%s"}\n' "$(json_escape "$reason")"

@@ -1,10 +1,11 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides shared repository guidance. Runtime mechanics live in
+`adapters/claude.md` and `adapters/codex.md`; Codex also reads `AGENTS.md`.
 
 ## What hordev is
 
-hordev is a skills library for Claude Code, built as a replacement for `superpowers`
+hordev is a shared skills library for Claude Code and Codex, built as a replacement for `superpowers`
 (https://github.com/obra/superpowers). It shares superpowers' tenets — skills as
 version-controlled markdown, TDD, specs and plans as durable artifacts — but inverts its
 pacing.
@@ -57,7 +58,7 @@ tool.
 `https://github.com/heffrey/hordev`, MIT, public from day one. Strangers read this code.
 
 - No machine-specific paths, no personal references, no assumed local setup in any skill,
-  hook, or doc. Hooks resolve their own root from `CLAUDE_PLUGIN_ROOT`.
+  hook, or doc. Hooks resolve their root through `scripts/runtime-env.sh`.
 - Several skills are adaptations of superpowers skills. Attribution stays in `LICENSE` and
   `README.md`; keep it there.
 - Prose is read by humans and gets held to it: terse, concrete, no marketing voice, no
@@ -66,7 +67,7 @@ tool.
 ## Status
 
 Version 0.8.5. The plugin manifest, both hooks, and the skill library exist. There is no
-build step. `tests/run.sh` runs a dependency-free bash suite that exercises both hooks and
+skill-generation step. The Codex launcher selects the installed local plugin at launch. `tests/run.sh` runs a Bash suite (Python 3.11+ for Codex launcher tests) that exercises both hooks and
 every script beside a skill against fixture projects; run it before committing a change to
 any of them. Skill prose itself is still validated by reading it.
 
@@ -84,18 +85,18 @@ not leave one open past the session that created it.
 
 ### The version string
 
-The version string lives in four files — `.claude-plugin/plugin.json`,
-`.claude-plugin/marketplace.json`, this file, and `README.md` — and it drifted
+The version string lives in five files — `.claude-plugin/plugin.json`,
+`.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json`, this file, and `README.md` — and it drifted
 twice when only the first was bumped, so 0.4.0 and 0.5.0 never actually shipped.
 `marketplace.json` is the one installs read; a stale one means nobody downstream
 sees the release at all.
 
-Never edit those four by hand. `scripts/version.sh` bumps all of them at once
+Never edit those five by hand. `scripts/version.sh` bumps all of them at once
 and verifies each edit matched exactly once:
 
 ```bash
-scripts/version.sh            # check all four agree; non-zero if they do not
-scripts/version.sh 0.8.3      # set all four to 0.8.3
+scripts/version.sh            # check all five agree; non-zero if they do not
+scripts/version.sh 0.8.3      # set all five to 0.8.3
 ```
 
 `scripts/git-hooks/pre-commit` refuses a commit that would leave them
@@ -117,7 +118,7 @@ Work on a branch (the worktree created for amendments is the right place):
    message names what changed: `improving-hordev: decomposing-for-hordes — add rule`.
 2. **Changelog commit** — add an entry at the top of `CHANGELOG.md` under the
    new version heading and today's date. Message: `Changelog for x.y.z`.
-3. **Release commit** — run `scripts/version.sh x.y.z`, then commit the four
+3. **Release commit** — run `scripts/version.sh x.y.z`, then commit the five
    bumped files. Message: `Release x.y.z` exactly.
 
 ### PR convention
@@ -145,9 +146,12 @@ update. A merged amendment is live as soon as the clone is pulled.
 
 ## Target architecture
 
-hordev is expected to ship as a Claude Code plugin, mirroring superpowers' structure:
+hordev ships one shared skill library through runtime-specific plugin metadata:
 
-- `.claude-plugin/plugin.json` — plugin manifest (name, version, author, license, keywords).
+- `.claude-plugin/plugin.json` — Claude plugin manifest.
+- `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json` — Codex package
+  and local marketplace; the launcher explicitly installs its cached copy.
+- `adapters/` — runtime-specific tools, model roles, environment and hook behavior.
 - `skills/<skill-name>/SKILL.md` — one directory per skill. `SKILL.md` carries YAML
   frontmatter with `name` and a `description` that states *when to use* the skill, since that
   description is the only thing a model sees when deciding whether to invoke it. Supporting
@@ -157,10 +161,10 @@ hordev is expected to ship as a Claude Code plugin, mirroring superpowers' struc
 - `scripts/` — tooling for building, validating, and installing skills.
 - `tests/` — skill validation and behavioral tests.
 
-Superpowers also carries per-harness adapter directories (`.codex-plugin`, `.pi`,
-`.hermes-plugin`, `.cursor-plugin`, and similar) so its skills load outside Claude Code.
-Decide deliberately whether hordev takes on that portability surface — it is a real
-maintenance cost.
+Claude Code and Codex are supported. Keep `skills/` shared, put mechanics in the
+runtime adapters, and run the portability scan plus fresh-context behavioral
+checks after migration changes. Additional runtimes need an explicit adapter and
+validation; existing support is not evidence that another runtime works.
 
 ### The entrypoint skill
 
@@ -196,27 +200,11 @@ hordev is not a rename of that set. The divergences that define the project:
 
 ## Model assignment
 
-Model choice is part of the architecture, not a per-task judgment call. The split follows the
-horde thesis — cheap and fast for the volume work, expensive and careful for the work that
-decides:
-
-- **Haiku (`claude-haiku-4-5-20251001`, `model: "haiku"`) — spec writing and TDDs.** These are
-  high-volume, well-scoped, template-shaped artifacts. Producing them fast and in parallel
-  matters more than producing them perfectly; the prototype and QA catch what is wrong. This
-  is also what makes horde-sized fan-out affordable.
-- **Sonnet 5 (`claude-sonnet-5`, `model: "sonnet"`) — Reflect, and bounded judgment on
-  existing code.** Work with a clear end state whose failure no test would catch: removing a
-  feature across files others wrote, scaffolding version choices, tone-sensitive copy. Haiku's
-  misses there were expensive; opus is more than the task needs. The Reflect stage runs here
-  because its output is a proposal read before it is applied.
-- **Opus 5 (`claude-opus-5`, `model: "opus"`) — orchestration and QA.** Decomposing work so
-  agents stay independent, dispatching the horde, and reconciling what comes back are the
-  judgment-heavy steps, and they are the ones that fail expensively. QA sits here for the same
-  reason: with no user approval gate on the TDD, verification is the only thing standing
-  between a wrong spec and a wrong prototype, so it gets the strongest model.
-
-Skills that dispatch agents should set `model` explicitly rather than inheriting a default,
-so the split holds no matter what the session is configured with.
+Shared instructions use **volume**, **bounded judgment**, and **orchestration
+and QA** roles. `adapters/claude.md` keeps the Claude model mapping;
+`adapters/codex.md` supplies Codex mechanics and configurable worker models.
+Honor explicit user model choices and runtime constraints. Do not put model
+aliases or concrete agent tool calls in shared skills.
 
 ## Worktrees are load-bearing
 
@@ -238,7 +226,7 @@ restating them.
 - Keep skills narrow. One skill, one decision point.
 - Skills are prose instructions for a model, not code — they are read, not executed.
 - **Proposed amendments live at the user level, always.** Reflect writes them to
-  `~/.claude/hordev/proposed-amendments.md` and never into the project it ran in. They are applied here,
+  `$HORDEV_HOME/proposed-amendments.md` and never into the project it ran in. They are applied here,
   in this clone, so one list across every project is the only place they get read. No skill, hook
   or script may point them at a project's `.hordev/`; `tests/amendments-location.test.sh` fails if
   one does.

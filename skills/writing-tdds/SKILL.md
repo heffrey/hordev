@@ -139,7 +139,7 @@ move it into each test's Given block.
 
 ## Right-Sizing
 
-A TDD is done when a `haiku` agent can implement each test unit
+A TDD is done when a volume agent can implement each test unit
 independently without rereading the spec. Each unit should fit in
 50-100 lines of code. Names and types must be exact. Edge cases must
 be explicit in tests, not in implementation notes. If setup needs

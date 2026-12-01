@@ -33,7 +33,7 @@ One block. Run name, branch, worktree path, and the stage.
 ```
 Run      six-features
 Branch   worktree-plan-six-features (pushed)
-Worktree .claude/worktrees/plan-six-features
+Worktree .hordev/worktrees/plan-six-features
 Stage    Swarm — wave 1 of 4
 ```
 
@@ -57,11 +57,11 @@ One row per deliverable, same bar as `status-report`: 20 blocks, `█` filled, `
 
 | Task | Progress | Agent | State |
 |---|---|---|---|
-| Emotion lexicon + parser | `███████████████░░░░░` 75% | `build-lexicon` haiku | 41/41 tests pass, unverified |
-| Supabase schema + RLS | `██████████░░░░░░░░░░` 50% | `build-supabase` haiku | migrations written, no live instance |
+| Emotion lexicon + parser | `███████████████░░░░░` 75% | `build-lexicon` · volume · `<volume-model>` | 41/41 tests pass, unverified |
+| Supabase schema + RLS | `██████████░░░░░░░░░░` 50% | `build-supabase` · volume · `<volume-model>` | migrations written, no live instance |
 | Coach portal | `░░░░░░░░░░░░░░░░░░░░` 0% | — | blocked: no Supabase project |
 
-The **Agent** column is what makes this a horde report. Name the agent and its model. A judgment task on `haiku` or a volume task on `opus` is a decomposition smell worth seeing at a glance — call it out below the table when you spot one.
+The **Agent** column is what makes this a horde report. Name the agent, its role and its actual model. A judgment task on a volume model or a volume task on the orchestration-and-QA model is a decomposition smell worth seeing at a glance — call it out below the table when you spot one. If the runtime restricts model choice, state that limitation.
 
 Every dispatched task gets a row, including ones that returned nothing useful. An agent that timed out, returned a plan instead of code, or reported BLOCKED is a row at the percentage it actually reached, with the reason in State. Dropping it is how a horde report lies.
 
@@ -90,9 +90,9 @@ Work whose only deliverable is an answer — a spec, a decomposition, a recommen
 Only while any are out. Drop the section entirely when none are.
 
 ```
-build-lexicon      haiku   ◈ running   src/lib/emotion-lexicon.ts
-build-supabase     haiku   ◈ running   supabase/migrations/**
-build-subscribe    haiku   ✓ returned  functions/.../{subscribe,confirm}/**
+build-lexicon      volume  <volume-model>   ◈ running   src/lib/emotion-lexicon.ts
+build-supabase     volume  <volume-model>   ◈ running   supabase/migrations/**
+build-subscribe    volume  <volume-model>   ✓ returned  functions/.../{subscribe,confirm}/**
 ```
 
 Include the **owned paths**, because file ownership is what makes the wave safe. If two running agents own the same path, that is a decomposition bug that is happening *right now* — say so above the table, not in it.

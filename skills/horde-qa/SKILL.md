@@ -286,11 +286,10 @@ Never claim completion without listing what you verified and what you didn't.
 If you skipped a step, say which and why (e.g., "No user-facing path in library
 code, Q1 only").
 
-### This report ends the run
+### Completion report
 
 Nobody approved the spec or the TDD, so this is where the user finds out what
-was decided for them. Your report is the run's final output and must carry
-three things:
+was decided for them. Your completion report must carry three things:
 
 1. **Verification results** — what you ran, what it said, what you did not check.
 2. **Open assumptions** from `.hordev/assumptions.md`, highest blast radius
@@ -301,6 +300,8 @@ three things:
    one per repository when the run spans more than one (see
    `isolating-horde-workspaces`).
 
+Give this report as progress output while the orchestrator completes Reflect,
+then summarize both in the terminal response; `using-hordev` owns that sequence.
 Do not merge, push, or delete the branch. Hand it over and let the user decide.
 
 **When the user has approved merging, gate each merge in the same step.** Run

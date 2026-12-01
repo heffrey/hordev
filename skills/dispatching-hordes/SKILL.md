@@ -5,9 +5,9 @@ description: Use when a decomposed task list with file ownership is ready and ag
 
 # Dispatching Hordes
 
-**The core principle:** Launch all independent agents in ONE message with multiple tool calls. Sequential dispatch is the failure mode.
+**The core principle:** Launch independent agents together, up to the runtime's available slots. Refill slots as tasks finish. Unnecessary sequential dispatch is the failure mode.
 
-Hordes use cheap, fast agents (haiku) working in parallel. Each agent owns one task: write this code, pass these tests, deliver this report. No agent sees the conversation. You construct exactly what each needs and let them run.
+Hordes use volume agents working in parallel. Each agent owns one task: write this code, pass these tests, deliver this report. Context inheritance depends on the runtime; construct a self-contained prompt with exactly what each agent needs.
 
 ## When to Use
 
@@ -20,8 +20,9 @@ Do NOT use hordes when tasks are tightly coupled or agents need live back-and-fo
 
 ## The Prompt Contract
 
-An agent cannot ask you anything, cannot see the conversation, and will do
-exactly what the prompt supports — including things it supports by accident.
+An agent must have enough context to proceed without a conversation. Even when
+context inheritance or messaging is available, it will act on what the prompt
+supports — including things it supports by accident.
 Every item below is load-bearing.
 
 1. **The task.** One sentence. What does this agent own?
@@ -41,7 +42,7 @@ Every item below is load-bearing.
 8. **Write, do not plan.** "Implement the code directly. Do not write a plan."
 9. **Worktree path, absolute.** From `isolating-horde-workspaces`. Without it
    the agent edits the user's checkout. The agent works at that path and never
-   calls `EnterWorktree`; that skill says why.
+   changes session isolation; that skill says why.
 10. **Open assumptions.** The IDs and `Decided` lines from
     `.hordev/assumptions.md` bearing on this component. An agent that does not
     know what was assumed will contradict it. Only cite IDs that exist; see
@@ -179,8 +180,8 @@ ACCEPTANCE:
 STYLE: existing naming (camelCase, no prefixes), JSDoc on public methods,
 match the indentation of the Widget class.
 
-WORKTREE: /abs/path/to/repo/.claude/worktrees/horde-1730000000
-Work only inside this directory. Do not call EnterWorktree.
+WORKTREE: /abs/path/to/repo/.hordev/worktrees/horde-1730000000
+Work only inside this directory. Do not change session isolation.
 
 OPEN ASSUMPTIONS (do not contradict):
 - PAY-002: Transaction amounts are integer cents, never floats.
@@ -188,7 +189,7 @@ OPEN ASSUMPTIONS (do not contradict):
 
 Implement directly. Do not write a plan. Write the code.
 
-BASELINE: the unmodified originals are at /abs/path/to/repo/.claude/worktrees/horde-1730000000-baseline/.
+BASELINE: the unmodified originals are at /abs/path/to/repo/.hordev/worktrees/horde-1730000000-baseline/.
 To see what you changed, compare against that directory with `diff -ru`; do
 not use git for this.
 
@@ -199,8 +200,8 @@ SCRATCH FILES: the scratch directory is shared with other agents. Name every
 file you write there with your task id (pr-body-widget.md, test-widget.log).
 
 DO NOT: run any git command, including git stash (every worktree shares one
-stash list). Commit. Call EnterWorktree. Touch files outside OUTPUT above.
-Substitute your own verification command.
+stash list). Commit. Change session isolation. Touch files outside OUTPUT
+above. Substitute your own verification command.
 ```
 
 Keep these lines when you write a prompt by hand instead of from this skeleton.
@@ -239,32 +240,32 @@ rule matching it: an unanchored `ios/` in `.gitignore` silently dropped a native
 module's sources while tests, typecheck and the simulator build all passed,
 because they read the working tree and not the commit.
 
-## Always Set Model Explicitly
+## Resolve the Model Role Before Dispatch
 
-```typescript
-Agent({
-  model: "haiku",  // Always set; never inherit session default
-  prompt: "..."
-})
-```
+Choose volume or bounded judgment using `using-hordev`'s Model assignment table,
+then use the active [Claude Code](../../adapters/claude.md) or
+[Codex](../../adapters/codex.md) adapter for the concrete dispatch call. Include
+its resolved model and context settings in the saved prompt. Orchestration and QA
+stay with you.
 
-Which model a task gets — `haiku`, `sonnet`, or `opus` — is `using-hordev`'s
-Model assignment table. Opus work is not dispatched; you do it.
-
-Never omit `model`. Inheriting your session default defeats cost and speed.
+Set an explicit model when supported and allowed. When model selection is
+restricted or unavailable, use the configured model and report the limitation;
+do not send an unsupported alias or silently change the user's configuration.
 
 ## Horde Sizing and Waves
 
-**Wave 1:** Launch all tasks with no dependencies in parallel — 5-20 agents at once is normal.
+**Wave 1:** Queue all tasks with no dependencies. Launch as many together as the
+runtime's available slots and machine resources allow, counting the orchestrator
+where it occupies a slot. Refill slots as tasks return; the wave can contain more
+tasks than can run at once.
 
-**Wave 2+:** After Wave 1 completes, launch tasks that consume Wave 1 output. Waves ensure dependency ordering without losing parallelism.
+**Wave 2+:** After dependencies from Wave 1 are verified, launch the tasks that
+consume them, with the same slot bound. Waves preserve dependency ordering
+without requiring one agent per response.
 
-**Deciding batch size:**
-- 5-10 agents: small features, quick dispatch → launch all at once
-- 10-20 agents: moderate decomposition → launch all at once
-- 20+ agents: large hordes → consider 2-3 waves if memory/token limits become real
-
-A single wave of 50 independent agents is fine. Sequential dispatch of 5 agents (one per response) is wasteful.
+If the runtime has four total slots including you, at most three agents run at
+once. Do not request more agents than the host supports, or keep finished agents
+occupying slots when the runtime requires explicitly closing them.
 
 ### Check the machine before a wide wave
 
@@ -334,7 +335,7 @@ A stray `cat` waiting on stdin cost 50 minutes, and a `git push` cost 17 minutes
 
 **Re-dispatch only once per agent** in the normal case. If an agent fails, one retry to a fresh agent usually finds the real issue (unclear prompt, missing context, timing bug). Two failures on the same task → the task itself is malformed. Stop, inspect the spec, fix it, and re-dispatch to a single agent with the amended prompt.
 
-**Batch re-dispatches:** If 3 agents fail on the same kind of error, fix the prompt once and re-dispatch all 3 at once to fresh agents (not sequential retries).
+**Batch re-dispatches:** If 3 agents fail on the same kind of error, fix the prompt once and re-dispatch them to fresh agents together within the available slot limit.
 
 ## Handoff to Reconciliation
 
@@ -350,27 +351,27 @@ Do not attempt to merge or test here. Reconciliation handles conflict detection 
 ## Metrics
 
 - **Time to code:** Count wall-clock from dispatch to all agents complete
-- **Cost:** Haiku × agent-count × 1-2 turns per agent
+- **Cost:** Volume-model cost × agent-count × 1-2 turns per agent
 - **Re-dispatch rate:** Target <10% (failures indicate spec or decomposition issues, not agent capability)
 - **Convergence:** All agents done within 2-3 minutes; outliers block downstream waves
 
 ## Example: Decomposed Feature (3 Waves)
 
-**Wave 1 (5 agents, parallel):**
+**Wave 1 (5 tasks, parallel within available slots):**
 - Agent A: Implement data model (types, validation)
 - Agent B: Write database layer (CRUD)
 - Agent C: Build API endpoint (route, auth, parsing)
 - Agent D: Add error handling middleware
 - Agent E: Write integration tests
 
-**Wave 2 (3 agents, after Wave 1 complete):**
+**Wave 2 (3 tasks, after Wave 1 complete, within available slots):**
 - Agent F: Connect API to DB layer (consumes B, C output)
 - Agent G: Add caching layer (consumes B output)
 - Agent H: Write CLI tool (consumes A output)
 
 **There is no Wave 3.** Reconciliation and QA are not dispatched. When
 Wave 2 returns you run `reconciling-horde-output`, then `horde-qa`,
-yourself on `opus`. Dispatching either to a cheap agent means nothing is
+yourself using the orchestration-and-QA model role. Dispatching either to a cheap agent means nothing is
 checking the design — see `using-hordev`.
 
 Dispatch Wave 1 now. Stage Wave 2 prompts while Wave 1 runs.

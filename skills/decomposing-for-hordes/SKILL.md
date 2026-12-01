@@ -64,8 +64,9 @@ Two tasks can run in parallel if ALL of these hold:
 
 - **No shared write surface.** All five kinds above, not just files.
 - **No ordering dependency.** Task B does not need Task A's output or side effects.
-- **Input is complete.** Both have all context inlined in the prompt. They cannot see
-  the conversation, your changes, or each other.
+- **Input is complete.** Both have all required context inlined in the prompt.
+  Neither depends on inherited conversation history or another agent's unfinished
+  changes, even when the runtime allows them to see or message each other.
 
 ## What Stays With You
 
@@ -96,8 +97,8 @@ successive waves.
 ## Task Sizing
 
 - **One clear deliverable.** "Write the API endpoint", not "write backend and frontend".
-- **Self-contained.** All context inlined; the agent sees no history.
-- **Haiku-sized.** 15–30 minutes for a cheap fast model. Deeper reasoning folds into
+- **Self-contained.** All necessary context inlined; inherited history is optional.
+- **Volume-sized.** 15–30 minutes for a cheap fast model. Deeper reasoning folds into
   orchestration.
 
 ## Waves
@@ -142,7 +143,7 @@ the root `tsconfig` and `eslint` excludes, which are **yours**, in Wave 0.
 | 4 | Theme provider | `src/context/ThemeContext.tsx` |
 | 5 | Admin app | `admin/**` — new toolchain root, hence task 0 |
 
-1–5 run at once. Task 2 imports 3 and 4 without modifying them. Task 5 would have
+1–5 are independent and run within the available agent slots. Task 2 imports 3 and 4 without modifying them. Task 5 would have
 broken 1–4's typecheck if task 0 had not existed.
 
 ## Wave 0 is done when it has run, not when it is written

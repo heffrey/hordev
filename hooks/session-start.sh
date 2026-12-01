@@ -11,20 +11,31 @@
 # session start.
 set -uo pipefail
 
-ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+. "$(dirname "${BASH_SOURCE[0]}")/../scripts/runtime-env.sh"
+ROOT="$HORDEV_ROOT"
 SKILL="$ROOT/skills/using-hordev/SKILL.md"
 
 # A missing entrypoint is not worth failing a session over.
 [ -r "$SKILL" ] || exit 0
 
 body=$(cat "$SKILL")
+adapter="$ROOT/adapters/${HORDEV_RUNTIME}.md"
+if [ -r "$adapter" ]; then
+  body="$body"$'\n\n'"$(cat "$adapter")"
+fi
+body="$body"$'\n\n'"Active runtime: $HORDEV_RUNTIME. Plugin root: $ROOT. User-level state: $HORDEV_HOME."
+if [ "$HORDEV_RUNTIME" = codex ]; then
+  body="$body"$'\n'"Volume model: ${HORDEV_VOLUME_MODEL:-configured worker default}; bounded judgment model: ${HORDEV_JUDGMENT_MODEL:-inherit orchestrator}."
+fi
 
-# Escape for a JSON string literal. Backslashes first, or the escapes we add
-# below get escaped again.
-body=${body//\\/\\\\}
-body=${body//\"/\\\"}
-body=${body//$'\r'/\\r}
-body=${body//$'\t'/\\t}
-body=${body//$'\n'/\\n}
-
-printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$body"
+# Escape one line at a time. Global substitutions over the full entrypoint are
+# quadratic on macOS Bash 3.2 and can exceed the startup hook timeout.
+printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"'
+while IFS= read -r line || [ -n "$line" ]; do
+  line=${line//\\/\\\\}
+  line=${line//\"/\\\"}
+  line=${line//$'\r'/\\r}
+  line=${line//$'\t'/\\t}
+  printf '%s\\n' "$line"
+done <<< "$body"
+printf '"}}\n'

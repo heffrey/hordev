@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# The version string lives in four files and has to agree across all of them.
+# The version string lives in five files and has to agree across all of them.
 #
 # It drifted twice -- 0.4.0 and 0.5.0 were bumped in plugin.json alone, so
 # marketplace.json went on advertising 0.3.0 and every install stayed two
-# versions behind. The bump is easy to get wrong because three of the four
+# versions behind. The bump is easy to get wrong because two of the five
 # files are prose and only one of them is the one that actually ships.
 #
 # Usage:
-#   scripts/version.sh              check that all four agree (exit 1 if not)
-#   scripts/version.sh 0.6.0        set all four to 0.6.0
+#   scripts/version.sh              check that all five agree (exit 1 if not)
+#   scripts/version.sh 0.6.0        set all five to 0.6.0
 #
 # Every edit is verified to have matched exactly once. A pattern that stops
 # matching -- because someone reworded the prose around it -- is a hard error,
@@ -24,6 +24,7 @@ cd "$(dirname "$0")/.."
 # exactly one line, and the version must be the first \d+\.\d+\.\d+ on it, since
 # that is the occurrence the bump rewrites.
 SITES=(
+  '.codex-plugin/plugin.json:^  "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
   '.claude-plugin/plugin.json:^  "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
   '.claude-plugin/marketplace.json:^      "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
   'CLAUDE.md:^Version [0-9]+\.[0-9]+\.[0-9]+\. The plugin manifest'

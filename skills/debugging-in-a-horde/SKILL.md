@@ -91,9 +91,10 @@ scale. Hypothesis testing is sequential—one variable at a time.
 - You're unsure whether this is in scope for the original task.
 
 Re-dispatch means a **fresh agent with an amended prompt** — see
-`dispatching-hordes`. The original agent is finished and has no context left
-to resume into; there is nobody to message. Put everything the new agent needs
-in the prompt: the file, the bug, the root cause, and the failing test case.
+`dispatching-hordes`. This is a retry policy, not a claim about the runtime:
+if messaging or resuming is supported, the original agent can still answer a
+targeted question. Put everything the new agent needs in the prompt: the file,
+the bug, the root cause, and the failing test case.
 
 ## The Systematic Process
 
@@ -153,7 +154,7 @@ Log it to `.hordev/run-log.md` with `COST: systemic`, recording:
 - What assumption or spec detail was missing.
 
 `improving-hordev` runs after the run ends, not now — it never edits a skill
-mid-run, and never from a subagent. Recurring seams mean broken decomposition,
+mid-run, and never from a dispatched agent. Recurring seams mean broken decomposition,
 so that is the skill it will tighten.
 
 ## Log what went wrong

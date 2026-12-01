@@ -4,8 +4,8 @@
 up scaffolding and hammering joists, while one larger orc foreman stands apart in
 the foreground reading a plan](assets/hordev-horde.webp)
 
-A skills library for [Claude Code](https://claude.com/claude-code) that trades
-interviewing for building.
+A shared skills library for [Claude Code](https://claude.com/claude-code) and
+[Codex](https://developers.openai.com/codex) that trades interviewing for building.
 
 hordev takes a small amount of input, decides the rest, writes a spec and a
 test-driven design without asking anyone to approve them, and then throws a
@@ -44,14 +44,14 @@ split amber-to-indigo. Between Cut and Swarm a single arrow fans out into
 sixteen parallel agents and converges again. Caption: haiku does the volume,
 opus does the judgment, sonnet reflects](assets/six-stage-run.webp)
 
-| Stage | Skill | Model |
+| Stage | Skill | Model role |
 |---|---|---|
-| Extract | `rapid-spec` | haiku |
-| Design | `writing-tdds` | haiku |
-| Cut | `decomposing-for-hordes` | opus |
-| Swarm | `dispatching-hordes`, `reconciling-horde-output` | haiku fan-out, opus merge |
-| Verify | `horde-qa` | opus |
-| Reflect | `improving-hordev` | sonnet |
+| Extract | `rapid-spec` | volume |
+| Design | `writing-tdds` | volume |
+| Cut | `decomposing-for-hordes` | orchestration and QA |
+| Swarm | `dispatching-hordes`, `reconciling-horde-output` | volume fan-out, orchestration merge |
+| Verify | `horde-qa` | orchestration and QA |
+| Reflect | `improving-hordev` | bounded judgment |
 
 When the right approach is genuinely unknown, the horde goes wide instead of
 deep: `racing-prototypes` builds two to four competing versions at once, under
@@ -83,9 +83,10 @@ You see the open ones at the end of a run. That ledger is the contract that
 makes skipping the interview defensible instead of reckless.
 
 **Cheap agents do the volume, strong agents do the judgment.** Specs, TDDs, and
-implementation run on Haiku; reflection and bounded judgment on existing code
-(removing a feature, scaffolding choices, tone-sensitive copy) on Sonnet;
-orchestration, decomposition, reconciliation, and QA on Opus. Reaching for the
+implementation use the volume role; reflection and bounded changes use the
+bounded-judgment role; orchestration, reconciliation and QA use the strongest
+configured model. [Runtime adapters](docs/portability.md) map those roles to
+available models. Claude keeps its Haiku/Sonnet/Opus mapping. Reaching for the
 strongest model everywhere defeats the purpose of a horde.
 
 ### It improves itself
@@ -132,7 +133,21 @@ it:
 The entrypoint skill loads itself at session start, so there is nothing else to
 configure. Restart the session after installing.
 
-Requires `bash`. Nothing else.
+Claude hooks require `bash` and standard POSIX tools; Git enables discovery of
+external worktrees.
+
+### Codex
+
+The same `skills/` source is packaged for Codex. Run `bin/hordev-codex` from
+the project you want to work in, or set `HORDEV_DIR` in a project wrapper. Run
+`bin/hordev-codex --install` once first, and again after updating the checkout.
+See [portability and launcher setup](docs/portability.md) for installation,
+isolation, model configuration, hook trust, and ways to reduce permission prompts.
+The Codex launcher additionally requires Python 3.11+ and a compatible Codex CLI.
+
+Review new or updated hooks with `/hooks` before relying on automatic startup
+and reflection. The launcher preserves your authentication and permission
+settings. It does not bypass hook trust.
 
 ## Status
 
@@ -141,9 +156,10 @@ Early. Version 0.8.5.
 The skills are written, and both hooks run inside live Claude Code sessions:
 `session-start.sh` injects the entrypoint skill at startup, and `reflect.sh`
 blocks once on Stop when a run log has grown — in the main checkout or in any
-`.claude/worktrees/*/` — then stays silent behind its `stop_hook_active` guard.
+registered Git worktree, including external worktrees — then stays silent behind
+its `stop_hook_active` guard.
 Growth means an entry it has not asked about before, remembered in
-`~/.claude/hordev/reflected`; before 0.8.1 it meant a newer file, so checkouts,
+`$HORDEV_HOME/reflected` (runtime-specific user-level defaults); before 0.8.1 it meant a newer file, so checkouts,
 merges and worktree copies asked again about entries already reflected on.
 Before 0.7.0 it looked only in the main checkout, so it never fired for a run
 isolated in a worktree. Since 0.8.0 it also asks for any grown log that fails

@@ -1,6 +1,6 @@
 ---
 name: horde-total-progress
-description: Use when asked how far a whole workstream has come or when it will finish - "how many PRs are done vs left", "complete vs remaining", "when will we finish", "project a finish date", "burndown", "velocity", "show <date> on the timeline", "put it on a gantt" - across many waves or runs, not one wave's live status
+description: Use when asked how far a whole workstream has come or when it will finish - "how many PRs are done vs left", "complete vs remaining", "when will we finish", "project a finish date", "burndown", "velocity", "show a date on the timeline", "put it on a gantt" - across many waves or runs, not one wave's live status
 ---
 
 # Horde Total Progress
