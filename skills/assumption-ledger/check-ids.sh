@@ -11,15 +11,17 @@
 #
 # Any cited ID that is not defined fails, including one whose prefix the ledger
 # has never seen, since a run's first phantom has exactly that shape. Tokens
-# that look like IDs but are not (SHA-256, ISO-8601) are ignored by prefix;
-# extend the list with HORDEV_ID_IGNORE="ABC XYZ".
+# that look like IDs but are not (SHA-256, ISO-8601, CWE-502) are ignored by
+# prefix; extend the list with HORDEV_ID_IGNORE="ABC XYZ". Both ends of a range
+# (NS-100..NS-199) are skipped: a range allocates IDs to a later writer, and
+# its upper end is never meant to exist.
 #
 # Exit 0 clean, 1 on any phantom, 2 on bad usage. Bash and POSIX tools only.
 set -uo pipefail
 
 DIR="${1:-.hordev}"
 LEDGER="$DIR/assumptions.md"
-IGNORE=" SHA AES RSA ISO RFC CVE UTF TLS SSL HTTP ECMA ES X ${HORDEV_ID_IGNORE:-} "
+IGNORE=" SHA AES RSA ISO RFC CVE CWE UTF TLS SSL HTTP ECMA ES X ${HORDEV_ID_IGNORE:-} "
 
 [ -d "$DIR" ] || { echo "check-ids.sh: no directory $DIR" >&2; exit 2; }
 
@@ -42,7 +44,10 @@ find_phantoms() {
           before = (RSTART > 1) ? substr(line, RSTART - 1, 1) : ""
           after = substr(line, RSTART + RLENGTH, 1)
           tok = substr(line, RSTART, RLENGTH)
-          if (before !~ /[A-Za-z0-9-]/ && after !~ /[A-Za-z0-9-]/) print file ":" NR ": " tok
+          # A range endpoint: "..ID" before, or "..X" after (ID..ID).
+          ranged = (RSTART > 2 && substr(line, RSTART - 2, 2) == "..") ||
+                   substr(line, RSTART + RLENGTH, 3) ~ /^\.\.[A-Z]/
+          if (!ranged && before !~ /[A-Za-z0-9-]/ && after !~ /[A-Za-z0-9-]/) print file ":" NR ": " tok
           line = substr(line, RSTART + RLENGTH)
         }
       }' "$f"
