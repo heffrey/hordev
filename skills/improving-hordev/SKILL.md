@@ -47,6 +47,7 @@ counting by class is how a repeat becomes visible across runs.
 | `spec-misread` | The spec aimed at the wrong target, and everything downstream agreed with it. |
 | `duplicate-rule` | Two skills state one rule, and the copies drift. |
 | `resource` | Memory, ports, disk, or another machine limit broke the run. |
+| `tdd-defect` | A TDD unit is unreachable, racy, or aimed at the wrong shape as written, so a correct implementation cannot pass it, passes only sometimes, or passes only by changing production. |
 | `other` | None fits. Say why in EVENT. Three alike earn a new class here. |
 
 Pick one. An entry that fits two is usually two entries.

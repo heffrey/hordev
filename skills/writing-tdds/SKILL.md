@@ -82,6 +82,13 @@ Before returning, list the criteria and surfaces against unit names and add
 any that are missing. A due-date state was tested in its helper and one view,
 and the page reviewers actually use showed a bare date.
 
+**Dry-run each unit against the Implementation Notes.** Every Given must be
+reachable through the public surface the unit tests; check a Given that sets
+several state fields at once against the notes' reset rules. Every error state
+with a retry affordance names the call the retry makes, and a unit proves that
+call succeeds from the failed state. A Given that no call sequence reaches,
+and a "Try again" wired to a call that is a no-op after failure, both shipped.
+
 **Include an input that separates the plausible wrong behavior from the
 right one.** If every candidate implementation passes your examples, the suite
 defines nothing. A classifier tested only on inputs where the naive rule and the
@@ -92,7 +99,10 @@ encoding, or protocol boundary, name at least one test that carries it across
 the whole boundary in one pass: produced the way the real client produces it,
 consumed by the real handler. Unit tests on each side do not count. A double
 decode on one side and an encoded-form comparison on the other both pass their
-own unit tests.
+own unit tests. Assert a value handed to an external API in the shape each
+call site sends today, read from the code, not the shape a new seam returns.
+A unit that expected a plain string where two calls sent a block list was
+passed by deleting a production cache setting.
 
 **Shape inputs like the real source.** For stateful or time-based behavior,
 state the input model in one paragraph before the first unit: what a sample,
@@ -102,7 +112,10 @@ synthetic 60-second samples and could never fire on a device, because
 location updates filtered by distance send nothing while the user stands
 still. A "does not change X" unit puts its input through the path that is
 supposed to filter it; two units have inserted the very thing they then
-asserted was absent.
+asserted was absent. A unit that scans files for something that must be
+absent also asserts that every scanned location contributed a file, and is
+run once with a planted violation: a scan one directory off read nothing and
+passed.
 
 **A failure is not an empty result.** Every unit that calls something external
 has a test where the call fails, and the failure is observable as a failure:
@@ -136,6 +149,11 @@ nothing but signatures. The TDD never gates a unit it does not test.
 Each test must run independently in any order. No mutable shared state,
 no test interdependencies. If shared setup is needed beyond constants,
 move it into each test's Given block.
+
+A unit that races a timeout keeps every reply meant to win at least ten times
+inside the timeout, and never sets a timeout under 100 ms. The horde runs its
+suites concurrently on one machine, and a 20 ms timeout failed there that
+passed alone.
 
 ## Right-Sizing
 
