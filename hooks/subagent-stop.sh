@@ -109,7 +109,7 @@ fi
 mentioned_paths=$(awk '
   {
     line = $0
-    while (match(line, /[A-Za-z0-9_./-]+\.[A-Za-z0-9]+/)) {
+    while (match(line, /[A-Za-z0-9_.\/-]+\.[A-Za-z0-9]+/)) {
       tok = substr(line, RSTART, RLENGTH)
       sub(/^\.\//, "", tok)
       if (tok !~ /\.md$/ && tok !~ /^\.hordev\// && index(tok, "/") > 0) print tok
