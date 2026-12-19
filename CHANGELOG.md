@@ -6,6 +6,49 @@ log. A failure seen twice earns a rule; seen three times, a rewrite.
 Versions 0.2.0 through 0.4.0 were tagged retroactively. There is no release
 before 0.2.0.
 
+## 0.9.0 — 2026-12-19
+
+Architectural upgrades moving repeated mechanical prohibitions from prose into
+hooks, decoupling verification from orchestrator context, separating run modes,
+and splitting stack-specific playbooks out of core skills:
+
+- **Deterministic execution hooks (`hooks/`):**
+  - `hooks/subagent-guard.sh` (`PreToolUse`) hard-blocks subagents from
+    mutating `git` commands, calling `EnterWorktree`, escaping a worktree into
+    the main checkout, or editing files outside declared `.hordev/dispatch/`
+    `OUTPUT` write surfaces (`HORDEV_GUARD=off` disables; orchestrator calls
+    are untouched).
+  - `hooks/subagent-stop.sh` (`SubagentStop`) blocks plan-instead-of-code
+    replies and unfinished stub markers in files the worker reports touching
+    (concurrency-safe in shared worktrees; respects `stop_hook_active`,
+    `BLOCKED`, QA, and Reflect).
+- **Fresh-context independent QA (`using-hordev`, `horde-qa`):** Stage 5
+  (`Verify`) now dispatches a fresh `opus` subagent given only the verbatim
+  request, spec, TDD, ledger, worktree, and `.hordev/dispatch/` — eliminating
+  orchestrator confirmation bias and end-of-run context saturation.
+- **Explicit run modes (`explore` vs `ship`):** Specs declare `Mode: explore`
+  (thin happy-path prototyping with `prototype-first` deferrals) or `Mode: ship`
+  (full boundary/route TDDs, deployed-runtime smoke, and merge gating),
+  resolving the tension between exploratory prototyping and production delivery.
+- **Model tiering & cascade retry escalation:**
+  - `writing-tdds` moves from `haiku` to `sonnet` (single-agent contract that
+    every worker compiles against with no approval gate).
+  - `dispatching-hordes` escalates worker logic-bug retries to a fresh `sonnet`
+    agent with the failing raw output and diff before declaring a task
+    malformed.
+- **Core skills under 200 lines + stack `overlays/`:** Extracted stack/platform
+  playbooks into conditional `overlays/` files under `decomposing-for-hordes`,
+  `dispatching-hordes`, `writing-tdds`, and `horde-qa`, bringing all 16
+  `SKILL.md` files under 200 lines (3,319 → 2,174 total lines).
+  `improving-hordev` now routes Reflect proposals across three targets:
+  universal `SKILL.md`, `overlays/<stack>.md`, or `hooks/`. Fixed minor prose
+  drift in `racing-prototypes` (battle cry) and `reconciling-horde-output`
+  (stateless fresh-agent re-dispatch).
+- **Skill hygiene CI & behavioral evals:** Added `tests/skills-eval.test.sh`
+  (enforcing `<= 200` lines, frontmatter triggers, overlay link integrity,
+  hook syntax, and cross-skill contracts) and `evals/scenarios.md` +
+  `evals/run-evals.sh` for fresh-model behavioral checks.
+
 ## 0.8.5 — 2026-11-30
 
 `green-but-broken` recurred: six entries in one project's run, from
