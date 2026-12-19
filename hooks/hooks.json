@@ -10,6 +10,27 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|EnterWorktree|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-guard.sh\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-stop.sh\""
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
