@@ -116,8 +116,8 @@ Show the user:
 
 ## Battle cry
 
-"Victory or death!" — when the candidates launch. Every loser gets deleted;
-that is the bargain the line is describing.
+"Victory or death!" — when the candidates launch. Only one candidate advances;
+the rest stay on their branches until the user has seen the report.
 
 Once, at that moment — not every message, and never two messages running. Full
 rules in `using-hordev` § Voice: conversational output only, never in artifacts,

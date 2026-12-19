@@ -47,10 +47,10 @@ opus does the judgment, sonnet reflects](assets/six-stage-run.webp)
 | Stage | Skill | Model |
 |---|---|---|
 | Extract | `rapid-spec` | haiku |
-| Design | `writing-tdds` | haiku |
+| Design | `writing-tdds` | sonnet |
 | Cut | `decomposing-for-hordes` | opus |
-| Swarm | `dispatching-hordes`, `reconciling-horde-output` | haiku fan-out, opus merge |
-| Verify | `horde-qa` | opus |
+| Swarm | `dispatching-hordes`, `reconciling-horde-output` | haiku fan-out (sonnet on escalated retries), opus merge |
+| Verify | `horde-qa` | opus (fresh context) |
 | Reflect | `improving-hordev` | sonnet |
 
 When the right approach is genuinely unknown, the horde goes wide instead of
@@ -66,15 +66,16 @@ losing branches stay until you have seen them](assets/racing-prototypes.webp)
 Supporting skills: `prototype-first`, `racing-prototypes`, `assumption-ledger`,
 `horde-status`, `horde-total-progress`, `debugging-in-a-horde`, `isolating-horde-workspaces`,
 `improving-hordev`, `writing-hordev-skills`. `using-hordev` is the entrypoint, injected at session
-start by a hook.
+start by a hook. Stack-specific playbooks live in `skills/<name>/overlays/` and
+load conditionally so core skills stay under 200 lines.
 
-### The three decisions that define it
+### The four decisions that define it
 
 **No approval gate.** hordev never asks you to sign off on a spec or a TDD. It
 decides, writes them, and starts building. This is the whole speed bet, and it
 is why QA is the most important skill in the library — with nobody approving
-the design, verification is the only thing between a wrong spec and a wrong
-prototype.
+the design, verification runs in a **fresh `opus` context** with no sunk-cost
+attachment to the orchestrator's choices.
 
 **Every question you did not get asked is written down.** Not asking is only
 honest if the decision is visible, so each one becomes an entry in
@@ -82,11 +83,17 @@ honest if the decision is visible, so each one becomes an entry in
 You see the open ones at the end of a run. That ledger is the contract that
 makes skipping the interview defensible instead of reckless.
 
-**Cheap agents do the volume, strong agents do the judgment.** Specs, TDDs, and
-implementation run on Haiku; reflection and bounded judgment on existing code
-(removing a feature, scaffolding choices, tone-sensitive copy) on Sonnet;
-orchestration, decomposition, reconciliation, and QA on Opus. Reaching for the
-strongest model everywhere defeats the purpose of a horde.
+**Cheap agents do the volume, strong agents do the judgment.** Specs and
+implementation fan-out run on Haiku; TDDs (the unapproved contract every worker
+builds against), Reflect, bounded judgment on existing code, and escalated
+logic-bug retries run on Sonnet; orchestration, decomposition, reconciliation,
+and fresh-context QA run on Opus. Reaching for the strongest model everywhere
+defeats the purpose of a horde.
+
+**Explicit run modes (`explore` vs `ship`).** Every spec declares `Mode: explore`
+(thin happy-path prototypes, `prototype-first` deferrals active) or `Mode: ship`
+(production boundary TDDs, deployed-runtime smoke, and merge gating via stack
+overlays).
 
 ### It improves itself
 
@@ -97,9 +104,9 @@ move from log to diagnose, and a red gate blocking the return from amend labelle
 Runs append to `.hordev/run-log.md`. A `Stop` hook notices when the log has
 grown and asks whether anything should change a skill. The bar is deliberately
 high: amend on a repeated failure, never on a one-off. `improving-hordev` maps
-symptoms back to the skill that probably needs the edit — seam bugs usually
-mean the decomposition rules are too loose, agents returning plans instead of
-code mean the dispatch prompt contract is weak.
+symptoms back to the right target — universal rules to `SKILL.md` (capped at
+200 lines in CI), stack traps to `overlays/`, and repeated mechanical
+prohibitions to `hooks/`.
 
 Failures are counted by class across every project that has run hordev, not
 per log, so the same mistake in two codebases counts as the repeat it is. And
@@ -138,24 +145,22 @@ Requires `bash`. Nothing else.
 
 Early. Version 0.8.5.
 
-The skills are written, and both hooks run inside live Claude Code sessions:
-`session-start.sh` injects the entrypoint skill at startup, and `reflect.sh`
-blocks once on Stop when a run log has grown — in the main checkout or in any
-`.claude/worktrees/*/` — then stays silent behind its `stop_hook_active` guard.
-Growth means an entry it has not asked about before, remembered in
-`~/.claude/hordev/reflected`; before 0.8.1 it meant a newer file, so checkouts,
-merges and worktree copies asked again about entries already reflected on.
-Before 0.7.0 it looked only in the main checkout, so it never fired for a run
-isolated in a worktree. Since 0.8.0 it also asks for any grown log that fails
-`validate-run-log.sh` to be rewritten in format, because a log that cannot be
-parsed cannot be counted across runs.
-`tests/run.sh` exercises both hooks against fixture projects.
+The skills, overlays, and four hooks run inside live Claude Code sessions:
+`session-start.sh` injects the entrypoint skill at startup; `subagent-guard.sh`
+(`PreToolUse`) hard-blocks subagents from mutating git commands, `EnterWorktree`,
+main-checkout escapes, and writes outside declared `.hordev/dispatch/` `OUTPUT`
+surfaces (`HORDEV_GUARD=off` disables); `subagent-stop.sh` (`SubagentStop`)
+catches plan-instead-of-code replies and unfinished stub markers; and
+`reflect.sh` (`Stop`) blocks once when a run log has grown — in the main
+checkout or in any `.claude/worktrees/*/` — then stays silent behind its
+`stop_hook_active` guard.
+`tests/run.sh` exercises all hooks, scripts, skill line budgets, and overlay
+integrity; `evals/run-evals.sh` runs fresh-model behavioral evals.
 
 The self-improvement loop has closed at least once on its own output — the
-amendments in 0.4.0 came out of a run logged in `.hordev/run-log.md` — but the
-library still has not been run across enough different projects to have learned
-much. Expect rough edges, and expect these rules to change as real runs
-falsify them.
+amendments in 0.4.0 came out of a run logged in `.hordev/run-log.md` — and has
+since produced multiple rounds of amendments, hooks, and overlays. Expect rules
+to keep evolving as real runs falsify them.
 
 ## License
 

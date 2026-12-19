@@ -87,10 +87,9 @@ A session has one isolation pin, and dispatched agents share it. Three race
 candidates each called `EnterWorktree` on their own path; every call moved the
 pin, refused the siblings' writes, and moved the orchestrator's cwd with it.
 The orchestrator creates every worktree before dispatch and hands each agent an
-absolute path to work at. If the harness can isolate an agent itself (for
-Claude Code, `isolation: "worktree"` on the Agent call), use that instead of a
-pre-made path. Either way, the prompt forbids `EnterWorktree` in its
-prohibitions.
+absolute path to work at (or uses `isolation: "worktree"` on the Agent call).
+`hooks/subagent-guard.sh` (`PreToolUse`) also hard-blocks `EnterWorktree` and
+main-checkout writes from inside any subagent.
 
 ## Sibling Repositories
 
