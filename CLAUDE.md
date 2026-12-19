@@ -65,7 +65,7 @@ tool.
 
 ## Status
 
-Version 0.8.5. The plugin manifest, four hooks (`SessionStart`, `PreToolUse`,
+Version 0.9.0. The plugin manifest, four hooks (`SessionStart`, `PreToolUse`,
 `SubagentStop`, `Stop`), the skill library with stack `overlays/`, and the
 `evals/` harness exist. There is no build step. `tests/run.sh` runs a
 dependency-free bash suite that exercises every hook, script, skill line budget

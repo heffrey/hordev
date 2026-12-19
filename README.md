@@ -143,7 +143,7 @@ Requires `bash`. Nothing else.
 
 ## Status
 
-Early. Version 0.8.5.
+Early. Version 0.9.0.
 
 The skills, overlays, and four hooks run inside live Claude Code sessions:
 `session-start.sh` injects the entrypoint skill at startup; `subagent-guard.sh`
