@@ -1,0 +1,85 @@
+# Phrases each skill must contain, as "<skill> | <phrase>", or
+# "<skill>/overlays/<file>.md | <phrase>" for an overlay.
+#
+# Each is the lead-in of a rule that earned its place by a repeated failure.
+# tests/skills-eval.test.sh fails when one goes missing, because prose passes
+# have deleted working rules along with the evidence for them. To reword a rule,
+# change it here in the same commit. To retire one, delete its line and say why
+# in the commit message.
+#
+# Matched after collapsing whitespace, so a line wrap does not matter.
+
+assumption-ledger | An entry that hands work to QA is listed in the QA plan by ID.
+debugging-in-a-horde | An automated browser is not a boundary.
+decomposing-for-hordes | No unowned obligation.
+decomposing-for-hordes | Values drawn from one shared pool are assigned, not picked.
+decomposing-for-hordes | Key the grep on the files a task owns.
+decomposing-for-hordes | in the prompt of every task that affects it
+decomposing-for-hordes | Tightly coupled work is one task.
+dispatching-hordes | check-dispatch.sh open
+dispatching-hordes | Never route around a file you do not own.
+dispatching-hordes | A failing test you did not write is a question.
+dispatching-hordes | Invite objections.
+dispatching-hordes | Put the linter in the verify command.
+dispatching-hordes | Grep every name you put in a prompt.
+dispatching-hordes | Make a checkpoint commit after every wave.
+dispatching-hordes | Never weaken a test to make it green.
+dispatching-hordes | has found an ambiguous spec
+dispatching-hordes | Five to twenty agents in one wave is normal.
+dispatching-hordes | Carry into reconciliation:
+dispatching-hordes/overlays/machine-limits.md | Read that entry before undoing anything that looks like an unfinished job.
+horde-qa | Run each check where the code runs.
+horde-qa | Look first where a worker returned fast or said little
+horde-qa | Every new module is reachable from the entry point.
+horde-qa | Trace every instruction back to code.
+horde-qa | Diff against the default branch as fetched now.
+horde-qa | Every Protocol has a non-test implementation.
+horde-qa | Name the code that consumes each computed field.
+horde-qa | Every interface the spec names exists on this branch.
+horde-qa | A requirement missing from the spec itself goes to rapid-spec first.
+horde-qa | Check a surprising assertion against the spec, not the implementation.
+horde-qa | Stop when a step invalidates the ones after it.
+horde-qa | Reproduce it before acting on it
+horde-qa | cover the real user a harness cannot simulate
+horde-qa | merge, push, or delete
+horde-qa | Drive every new interaction and look at the state it produces.
+horde-qa | most tests are no-op stubs
+horde-status | horde-qa: NOT RUN
+improving-hordev | `unchecked-fact`
+improving-hordev | Validate after every append.
+improving-hordev | An entry that fits two classes is usually two entries.
+improving-hordev | Log every re-dispatch, however cheap.
+improving-hordev | Never edit the plugin cache.
+improving-hordev | Hand a change to a skill's structure to writing-hordev-skills.
+isolating-horde-workspaces | Check whether this session is already pinned to a worktree.
+isolating-horde-workspaces | Working tree
+isolating-horde-workspaces | Use the base branch the user named.
+racing-prototypes | Bound every candidate the same way, with something you can observe.
+rapid-spec | A seam in scope names both sides.
+rapid-spec | Cite the primary source for every checkable fact.
+rapid-spec | Check a safety property against the code that enforces it.
+rapid-spec | A correction is a change like any other.
+rapid-spec | Grep for everything that consumes a placeholder before replacing it.
+rapid-spec | The budget counts the spec's own prose.
+rapid-spec | Status is one of open, confirmed, falsified.
+rapid-spec | changes something the request never mentions
+rapid-spec | an addition the request cannot be built without
+reconciling-horde-output | Ownership shim
+reconciling-horde-output | A test that fails against new code is evidence about the code.
+reconciling-horde-output | Lint every changed file at each wave.
+using-hordev | A run is not done until horde-qa has written its report.
+using-hordev | Name every shared concept before dispatching slices.
+using-hordev | If a test could catch the mistake, it is haiku work.
+using-hordev | Skip a stage only when it is genuinely empty, never to save time.
+using-hordev | That is a superpowers job. Say so.
+writing-hordev-skills | Add a rule rather than rewriting a section.
+writing-hordev-skills | A discipline skill gets pressure
+writing-tdds | Every Protocol has a production implementation or a stated deferral.
+writing-tdds | A fake fails the way the real client fails.
+writing-tdds | A dedupe test counts the work.
+writing-tdds | A safety property gets a test with a misbehaving dependency.
+writing-tdds | date logic
+writing-tdds | Edge cases go in tests, not in Implementation Notes.
+horde-qa | After that, fix only a blocker before handover
+using-hordev | never a count, path or layout that a sibling is changing
+writing-hordev-skills | run three wrong answers through it too

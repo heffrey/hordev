@@ -17,14 +17,24 @@ SKILL="$ROOT/skills/using-hordev/SKILL.md"
 # A missing entrypoint is not worth failing a session over.
 [ -r "$SKILL" ] || exit 0
 
-body=$(cat "$SKILL")
+# Escaped one line at a time: Bash 3.2 substitution on the whole skill as one
+# string is quadratic. Backslashes come first within each line, or the escapes
+# added below get escaped again. The last line may lack a newline, so it is
+# printed without the \n escape.
+escape_line() {
+  line=${line//\\/\\\\}
+  line=${line//\"/\\\"}
+  line=${line//$'\r'/\\r}
+  line=${line//$'\t'/\\t}
+}
 
-# Escape for a JSON string literal. Backslashes first, or the escapes we add
-# below get escaped again.
-body=${body//\\/\\\\}
-body=${body//\"/\\\"}
-body=${body//$'\r'/\\r}
-body=${body//$'\t'/\\t}
-body=${body//$'\n'/\\n}
-
-printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$body"
+printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"'
+while IFS= read -r line; do
+  escape_line
+  printf '%s\\n' "$line"
+done < "$SKILL"
+if [ -n "$line" ]; then
+  escape_line
+  printf '%s' "$line"
+fi
+printf '"}}\n'

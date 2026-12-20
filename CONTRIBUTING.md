@@ -7,8 +7,8 @@ paths are welcome.
 ## Setup
 
 ```bash
-git clone https://github.com/heffrey/hordev ~/src/hordev
-cd ~/src/hordev
+git clone https://github.com/heffrey/hordev
+cd hordev
 git config core.hooksPath scripts/git-hooks   # activates the version-sync pre-commit hook
 ```
 
@@ -44,12 +44,41 @@ one skill, one decision point; no approval gates; no machine-specific paths.
 ## Testing
 
 ```bash
-bash tests/run.sh
+bash tests/run.sh              # every tests/*.test.sh, at once; about a minute
+bash tests/run.sh reflect      # only files whose name contains "reflect"
+bash evals/run-evals.sh --dry-run
 ```
 
-Dependency-free. Runs both hooks against fixture projects and every script
-beside a skill. Run it before committing any change to a hook, script, or test.
-Skill prose is validated by reading it — there is no automated prose test.
+`tests/run.sh` is dependency-free. It runs every `tests/*.test.sh`: each hook against
+fixture projects, every script beside a skill, the skill budgets (at most 200 lines and
+1,600 words per `SKILL.md`), overlay links, and the public documents against the
+repository (`tests/docs.test.sh`). Run it before committing any change to a hook,
+script, skill or test.
+
+### Changing a skill, and proving it
+
+1. **Anchors.** `tests/skill-anchors.txt` has one line per rule, as
+   `<skill> | <phrase>`. The suite fails when the owning skill no longer contains the
+   phrase. To reword a rule, change its line there in the same commit. To retire a rule,
+   delete its line and say why in the commit message. A new rule gets a line.
+2. **A scenario that fails without the change.** Add it to `evals/scenarios/<skill>.md`.
+   Scenarios are separated by `---`. Each has an `ID`, `SKILL`, `MODEL`, `PROMPT` and
+   one or more `MUST_MATCH` patterns. `MUST_NOT_MATCH`, and `WITH` to load an overlay,
+   are optional. A pattern must name what only a reader of the rule would say.
+   If a generic answer satisfies it, it tests nothing. Run the scenario against the old
+   skills with `--skills <dir>` and see it fail, then against the new ones.
+3. **The dry run.** `bash evals/run-evals.sh --dry-run` validates every scenario file
+   offline. `skills-eval.test.sh` runs it too.
+4. **The suite.** `bash tests/run.sh`.
+
+`evals/run-evals.sh [--dry-run] [--skills <dir>] [--jobs <n>] [filter]` runs each
+scenario in a fresh `claude -p` session; the filter matches a scenario ID or a skill
+name. It uses your Claude Code login, so a full run costs usage.
+
+`evals/live-hooks.sh [plugin-dir]` starts three headless haiku sessions in scratch
+repositories: one with a wave open, one with a wave open in auto mode, and one without.
+It checks fourteen things, nearly all from what the repositories look like afterwards.
+Run it before releasing a change to `hooks/`. CI does not run it.
 
 ## Opening a PR
 

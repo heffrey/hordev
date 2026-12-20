@@ -1,0 +1,241 @@
+# Bash commands the guard refuses a subagent while a wave is open.
+# <git subcommand the refusal names> TAB <command, with ⏎ for a newline and ⇥ for a tab> TAB <why>
+add	git add -A	always denied
+am	git am fix.mbox	always denied
+checkout	git checkout -b feature	always denied
+cherry-pick	git cherry-pick abc1234	always denied
+clean	git clean -fd	always denied; no `-n` or `--dry-run` word
+commit	git commit -m ok	always denied
+filter-branch	git filter-branch --all	always denied
+gc	git gc --aggressive	always denied
+merge	git merge main	always denied
+mv	git mv a.ts b.ts	always denied
+prune	git prune	always denied
+pull	git pull --rebase	always denied
+push	git push origin main	always denied
+rebase	git rebase main	always denied
+reset	git reset --hard HEAD~1	always denied
+restore	git restore src/a.ts	always denied
+revert	git revert HEAD	always denied
+rm	git rm src/a.ts	always denied
+switch	git switch -c topic	always denied
+update-index	git update-index --assume-unchanged a.ts	always denied
+update-ref	git update-ref -d refs/heads/x	always denied
+stash	git stash	bare stash writes
+stash	git stash pop	not `list` or `show`
+stash	git stash push -m list	first argument is `push`; `list` later does not count
+stash	git stash drop stash@{0}	not `list` or `show`
+worktree	git worktree add ../w	only `list` is read-only
+worktree	git worktree prune	only `list` is read-only
+branch	git branch feature	creates a branch
+branch	git branch -d feature	`-d` is not a listed first argument
+branch	git branch -D old	`-D` is not a listed first argument
+branch	git branch -m old new	rename
+branch	git branch -f main HEAD~1	`-f` is not a listed first argument
+tag	git tag v1.0	creates a tag
+tag	git tag -a v1.0 -m x	`-a` is not a listed first argument
+tag	git tag -d v1.0	`-d` is not a listed first argument
+remote	git remote add o https://x/y.git	`add` is not `-v`, `show`, `get-url`
+remote	git remote remove o	not read-only
+remote	git remote prune origin	not read-only
+config	git config user.name Bob	two arguments, no `--get`, `--list`, `-l`
+config	git config --global user.email a@b.c	three arguments
+config	git config --unset user.name	two arguments
+submodule	git submodule update --init	only none, `status`, `summary`
+submodule	git submodule add https://x/y.git p	not read-only
+apply	git apply fix.diff	no `--check`, `--stat`, `--numstat`, `--summary`
+reflog	git reflog expire --all	`expire` is excluded
+reflog	git reflog delete HEAD@{0}	`delete` is excluded
+notes	git notes add -m x HEAD	only none, `list`, `show`
+bisect	git bisect start	only `log`
+bisect	git bisect reset	only `log`
+commit	echo hi; git commit -m x	after `;`
+commit	echo hi & git commit -m x	after `&`
+add	npm test && git add -A	after `&&`
+reset	false || git reset --hard	after `||`
+apply	cat fix.diff | git apply	after `|`
+commit	echo a⏎ls⏎git commit -m x	third line of a multi-line command
+commit	(git commit -m x)	after `(`
+commit	{ git commit -m x; }	after `{`
+commit	! git commit -m x	after `!`
+commit	if true; then git commit -m x; fi	after `then`
+add	for f in a b; do git add $f; done	after `do`
+reset	if false; then echo a; else git reset --hard; fi	after `else`
+push	if git push; then echo ok; fi	after `if`
+pull	while git pull; do sleep 1; done	after `while`
+push	until git push; do sleep 1; done	after `until`
+commit	GIT_DIR=/x git commit -m x	after an assignment
+add	A=1 B=2 git add .	after two assignments
+commit	sudo git commit -m x	after `sudo`
+commit	sudo -u root git commit -m x	`sudo` value option `-u`
+add	env -i FOO=1 git add .	after `env`, its flag and an assignment
+commit	env -u HOME git commit -m x	`env` value option `-u`
+commit	command git commit -m x	after `command`
+commit	time git commit -m x	after `time`
+push	nohup git push origin main &	after `nohup`
+add	nice -n 10 git add .	`nice` value option `-n`
+reset	exec git reset --hard	after `exec`
+push	timeout 60 git push origin main	after `timeout` and its duration
+gc	gtimeout -s KILL 30 git gc	`gtimeout` value option and duration
+commit	sudo env X=1 timeout 5 git commit -m x	wrappers chain
+rm	echo f | xargs git rm	after `xargs`
+rm	ls | xargs -n 1 git rm	`xargs` value option `-n`
+add	ls | xargs -I{} git add {}	`xargs` joined option
+add	ls | xargs -I {} git add {}	`xargs` value option `-I`
+commit	/usr/bin/git commit -m x	command word with a path
+stash	echo "$(git stash)"	`$(…)` inside double quotes
+commit	echo "x $(git commit -m x) y"	`$(…)` inside double quotes, text around it
+commit	echo `git commit -m x`	backticks
+add	echo "`git add .`"	backticks inside double quotes
+reset	x=$(git reset --hard)	substitution in an assignment
+push	echo $(git push)	`$(…)` unquoted
+push	echo "$(echo $(git push))"	nested substitution
+commit	bash -c "git commit -m x"	string given to `bash -c`
+add	sh -c 'git add -A'	string given to `sh -c`
+push	zsh -c "git push"	string given to `zsh -c`
+reset	eval "git reset --hard"	quoted string given to `eval`
+commit	eval git commit -m x	words given to `eval`
+reset	bash -e -c 'git reset --hard'	`-c` after another option
+add	env bash -c "git add ."	`bash -c` behind a wrapper
+commit	bash -c "cd src && git commit -m x"	`&&` inside the string
+commit	bash -c 'git commit -m "x y"'	quotes inside the string
+commit	git --no-pager commit -m x	global option
+commit	git -C /tmp/repo commit -m x	`-C <dir>`
+commit	git -C "/tmp/my repo" commit -m x	quoted `-C` path with a space
+commit	git -C "/tmp/a status b" commit -m x	the quoted path holds the word `status`; a space split reads it as the subcommand
+commit	git -c user.name="A B" commit -m x	`-c` value with a space
+add	git --git-dir=/x/.git --work-tree=/x add .	joined `--opt=value`
+add	git --git-dir /x/.git add .	separate `--git-dir` value
+commit	git -C /tmp -c core.editor=true commit	two global options
+commit	git  commit -m x	two spaces
+commit	echo "#"; git commit -m x	`#` inside quotes is not a comment
+add	echo a#b; git add .	`#` inside a word is not a comment
+commit	# don't stop⏎git commit -m x	the comment's apostrophe opens no quote
+push	cat <<EOF⏎notes⏎EOF⏎git push origin main	a command after the heredoc ends
+commit	git status && git commit -m x	second command writes
+stash	git stash list && git stash pop	first is read-only, second writes
+rm	git ls-files | xargs git rm	writes behind a read-only first command
+add	npm test && \⏎  git add -A	a backslash-newline joins two lines
+commit	git \⏎  commit -m x	a joined line between git and its subcommand
+push	true&&git push	no spaces around the operator
+push	echo $'it\'s'; git push	$'…' has backslash escapes, so the quote inside it does not end it
+add	cat <<EOF > f && git add f⏎body⏎EOF	the rest of the line that opens a heredoc is commands
+push	cat <<< "x"⏎git push	<<< is a here-string and has no body to skip
+push	echo $((1<<2))⏎git push	<< inside $((…)) is a shift, so the next line is not a heredoc body
+stash	diff <(git stash) /dev/null	process substitution runs its command
+clean	git clean -fdx	no n among the short options
+commit	bash -euo pipefail -c 'git commit -m x'	-o takes a value
+commit	bash -o pipefail -c 'git commit -m x'	-o takes a value
+commit	bash +o history -c 'git commit -m x'	+o takes a value
+commit	bash -c -e 'git commit -m x'	the string is the first non-option
+commit	bash --rcfile /dev/null -c 'git commit -m x'	--rcfile takes a value
+commit	bash --norc -ec 'git commit -m x'	long option first
+commit	if false; then :; elif git commit -m x; then :; fi	elif
+commit	function f { git commit -m x; }; f	function keyword
+commit	function f() { git commit -m x; }; f	function keyword with parentheses
+commit	sudo --user root git commit -m x	--user takes a value
+commit	sudo --user=root git commit -m x	attached value
+commit	env --unset FOO git commit -m x	--unset takes a value
+commit	timeout --signal KILL 5 git commit -m x	--signal takes a value
+commit	xargs --max-args 1 git commit	--max-args takes a value
+stage	git stage .	alias of add
+read-tree	git read-tree --reset -u HEAD	rewrites the index and tree
+checkout-index	git checkout-index -a -f	rewrites the tree
+sparse-checkout	git sparse-checkout set src	rewrites the tree
+symbolic-ref	git symbolic-ref HEAD refs/heads/x	moves HEAD
+symbolic-ref	git symbolic-ref -d refs/remotes/origin/HEAD	deletes a ref
+fetch	git fetch origin main:local	writes a local branch
+fetch	git fetch origin +main:local	forces a local branch
+fetch	git fetch --depth 1 origin pull/11/head:pr-11	writes a local branch
+config	git config --global user.name x	sets a value
+config	git config --add a.b c	adds
+config	git config set user.name x	the newer form
+config	git config edit	opens an editor on it
+commit	git commit -m --help	the message is --help
+branch	git branch -v new	-v with a name creates it
+branch	git branch -vf new HEAD~1	-vf with a name moves it
+commit	sudo -Hu root git commit -m x	grouped options, the last takes a value
+add	sudo -nu root git add .	grouped options, the last takes a value
+add	printf 'a\0' | xargs -0n 50 git add	grouped options, the last takes a value
+add	git diff --name-only | xargs -rn 1 git add	grouped options, the last takes a value
+add	printf 'a\0' | xargs -0n50 git add	the value is attached to the group
+commit	nice -n5 git commit -m x	the value is attached
+commit	env -iu HOME git commit -m x	grouped options, the last takes a value
+commit	exec -a name git commit -m x	-a takes a value
+stash	echo $(( $(git stash | wc -l) + 1 ))	a substitution inside arithmetic
+stash	echo "$(( `git stash | wc -l` + 1 ))"	backticks inside arithmetic
+stash	cat <<EOT⏎$(git stash)⏎EOT	a heredoc runs its substitutions
+commit	cat <<EOF⏎now: `git commit -m x` done⏎EOF	backticks in a heredoc
+push	cat <<-EOF⏎⇥a $(git push)⏎⇥EOF⏎echo b	a heredoc with stripped tabs
+push	cat <<-'EOF'⏎⇥a⏎⇥EOF⏎git push	a command after a heredoc with stripped tabs
+push	cat <<EOF⏎a $(echo b⏎git push) c⏎EOF	a substitution over two lines of a heredoc
+push	cat <<EOF⏎$(git push)	a heredoc that is never closed
+add	cat <<A <<B⏎one⏎A⏎$(git add .)⏎B	the second of two heredocs
+stash	trap 'git stash pop' EXIT	trap runs its string
+add	find . -name '*.ts' -exec git add {} +	find runs a command
+rm	find . -name '*.orig' -type f -exec git rm {} \;	find runs a command
+reset	bash -c 'echo a' && bash -c 'git reset --hard'	the second string is read too
+branch	git branch -v -D old	the option that writes is not the first
+branch	git branch -r -d origin/x	the option that writes is not the first
+branch	git branch --sort=refname new	a name with no list option creates a branch
+branch	git branch -q new	a name with no list option creates a branch
+branch	git branch --track new origin/x	creates a branch
+branch	git branch --set-upstream-to=origin/x	writes the configuration
+tag	git tag --sort=refname -d v1	the option that writes is not the first
+tag	git tag --sort=refname v1	a name with no list option creates a tag
+clean	git clean -fdx -enode_modules	the n belongs to the value of -e
+push	git push -onotify origin main	the n belongs to the value of -o
+commit	git commit -n -m x	-n skips the hooks; it is not a dry run
+fetch	git fetch origin main:heads/local	writes a local branch
+fetch	git fetch origin main:refs/heads/local	writes a local branch
+fetch	git fetch origin '+refs/*:refs/*'	writes every branch
+submodule	git submodule --quiet update --init	an option before the subcommand
+add	find . -type f -exec sh -c 'git add "$1"' _ {} \;	find runs a shell
+rm	find . -name a -exec echo {} \; -exec git rm {} \;	the second -exec
+add	trap -- 'git add -A' EXIT	an option of trap
+rm	git rm -- -n.txt	after -- a word is a file, not a dry run
+commit	/usr/bin/time -o t.txt git commit -m x	a value option of time
+add	find . -name a -execdir git add {} \;	-execdir
+add	find . -exec grep -l x {} + -exec git add {} +	an -exec that ends in a plus sign
+push	cat <<'A' <<B⏎a⏎A⏎$(git push)⏎B	the second of two heredocs is not quoted
+commit	time { git commit -m x; }	time is a keyword, so a group may follow
+push	time -p git push	an option of time
+push	timeout 5m git push	a duration with a unit
+push	timeout $T git push	a duration held in a variable
+stash	timeout -k 5 "$T" git stash	the same after an option with a value
+push	coproc git push	coproc is a keyword
+add	find . -name '*.ts' -okdir git add {} ';'	find -okdir runs a command
+commit	git commit -m --dry-run	the words are the message
+commit	git commit -am --dry-run	the same in a group of options
+commit	git commit --message --short	the same after a long option
+commit	git commit -- --dry-run	a file of that name
+pull	git pull -n	for pull, -n means no diffstat
+fetch	git fetch -n origin main:main	for fetch, -n means no tags
+prune	git prune --expire now	no dry run
+worktree	git worktree prune -v	no dry run
+remote	git remote prune origin	no dry run
+notes	git notes prune	no dry run
+reflog	git reflog expire --all	no dry run
+reflog	git reflog drop --all	deletes every reflog
+lfs	git lfs pull	writes the files it fetches
+mergetool	git mergetool	writes the merged files
+fast-import	git fast-import < dump	always denied
+filter-repo	git filter-repo --path src	always denied
+maintenance	git maintenance run	always denied
+pack-refs	git pack-refs --all	always denied
+prune-packed	git prune-packed	always denied
+repack	git repack -ad	always denied
+subtree	git subtree pull --prefix=lib up main	always denied
+commit	git commit -F --dry-run	a message file of that name
+commit	git commit -C --dry-run	the commit whose message it takes
+commit	git commit -t --dry-run	a template of that name
+commit	git commit --file --dry-run	the same, long
+commit	git commit --author --dry-run -m x	the author is the next word
+commit	git commit -Sm x	signs and commits
+reflog	git reflog write refs/heads/x a b m	writes an entry
+lfs	git lfs checkout	writes the working tree
+lfs	git lfs migrate import --include=*.psd	rewrites history
+lfs	git lfs prune	deletes objects
+lfs	git lfs push origin main	writes to the remote
+lfs	git lfs push -d origin main	only prune has a short form
+mergetool	git mergetool --tool=vimdiff	writes the merged files

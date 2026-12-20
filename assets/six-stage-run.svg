@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 500" role="img" aria-labelledby="t">
+  <title id="t">The six stages of a hordev run, coloured by the model that does each one</title>
+  <!-- tests/docs.test.sh compares the model, stage and skill labels below with the table in README.md. -->
+  <style>
+    text { font-family: Figtree, 'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; text-anchor: middle; }
+    .card { stroke: #0b1026; stroke-width: 3; }
+    .model { font-size: 18px; font-weight: 700; fill: #0b1026; }
+    .stage { font-size: 35px; font-weight: 700; }
+    .skill { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 17px; }
+    .caption { font-size: 29px; font-weight: 700; fill: #0b1026; }
+    .flow { stroke: #0b1026; stroke-width: 4; fill: none; }
+    .fan { stroke: #383790; stroke-width: 2; fill: none; }
+    .agent { fill: #f09e0f; stroke: #0b1026; stroke-width: 2; }
+  </style>
+  <defs>
+    <linearGradient id="halves" gradientUnits="userSpaceOnUse" x1="800" y1="0" x2="968" y2="0"><stop offset=".5" stop-color="#f09e0f"/><stop offset=".5" stop-color="#383790"/></linearGradient>
+    <linearGradient id="pill-halves" gradientUnits="userSpaceOnUse" x1="800" y1="0" x2="968" y2="0"><stop offset=".5" stop-color="#fce7b5"/><stop offset=".5" stop-color="#d8d7f7"/></linearGradient>
+    <linearGradient id="text-halves" gradientUnits="userSpaceOnUse" x1="800" y1="0" x2="968" y2="0"><stop offset=".5" stop-color="#0b1026"/><stop offset=".5" stop-color="#ffffff"/></linearGradient>
+  </defs>
+  <rect width="1400" height="500" fill="#faf8f6"/>
+
+  <!-- Cut hands the work to the horde, and Swarm brings it back together. -->
+  <path class="fan" d="M600 204C648 204 632 46.5 692 46.5M708 46.5C768 46.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 67.5 692 67.5M708 67.5C768 67.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 88.5 692 88.5M708 88.5C768 88.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 109.5 692 109.5M708 109.5C768 109.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 130.5 692 130.5M708 130.5C768 130.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 151.5 692 151.5M708 151.5C768 151.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 172.5 692 172.5M708 172.5C768 172.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 193.5 692 193.5M708 193.5C768 193.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 214.5 692 214.5M708 214.5C768 214.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 235.5 692 235.5M708 235.5C768 235.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 256.5 692 256.5M708 256.5C768 256.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 277.5 692 277.5M708 277.5C768 277.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 298.5 692 298.5M708 298.5C768 298.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 319.5 692 319.5M708 319.5C768 319.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 340.5 692 340.5M708 340.5C768 340.5 752 204 800 204"/>
+  <path class="fan" d="M600 204C648 204 632 361.5 692 361.5M708 361.5C768 361.5 752 204 800 204"/>
+  <rect class="agent" x="692" y="39.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="60.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="81.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="102.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="123.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="144.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="165.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="186.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="207.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="228.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="249.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="270.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="291.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="312.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="333.5" width="16" height="14" rx="3"/>
+  <rect class="agent" x="692" y="354.5" width="16" height="14" rx="3"/>
+
+  <path class="flow" d="M195 204H216"/><path d="M212 195L226 204L212 213Z" fill="#0b1026"/>
+  <path class="flow" d="M399 204H420"/><path d="M416 195L430 204L416 213Z" fill="#0b1026"/>
+  <path class="flow" d="M971 204H992"/><path d="M988 195L1002 204L988 213Z" fill="#0b1026"/>
+  <path class="flow" d="M1175 204H1196"/><path d="M1192 195L1206 204L1192 213Z" fill="#0b1026"/>
+
+  <g>
+    <rect class="card" x="24" y="96" width="168" height="216" rx="16" fill="#f09e0f"/>
+    <rect x="52" y="118" width="112" height="38" rx="19" fill="#fce7b5"/>
+    <text class="model" x="108" y="143">haiku</text>
+    <text class="stage" x="108" y="216" fill="#0b1026">Extract</text>
+    <text class="skill" x="108" y="262" fill="#0b1026"><tspan x="108" dy="0">rapid-spec</tspan></text>
+  </g>
+
+  <g>
+    <rect class="card" x="228" y="96" width="168" height="216" rx="16" fill="#21796b"/>
+    <rect x="256" y="118" width="112" height="38" rx="19" fill="#d1ece5"/>
+    <text class="model" x="312" y="143">sonnet</text>
+    <text class="stage" x="312" y="216" fill="#ffffff">Design</text>
+    <text class="skill" x="312" y="262" fill="#ffffff"><tspan x="312" dy="0">writing-tdds</tspan></text>
+  </g>
+
+  <g>
+    <rect class="card" x="432" y="96" width="168" height="216" rx="16" fill="#383790"/>
+    <rect x="460" y="118" width="112" height="38" rx="19" fill="#d8d7f7"/>
+    <text class="model" x="516" y="143">opus</text>
+    <text class="stage" x="516" y="216" fill="#ffffff">Cut</text>
+    <text class="skill" x="516" y="254" fill="#ffffff"><tspan x="516" dy="0">decomposing-</tspan><tspan x="516" dy="22">for-hordes</tspan></text>
+  </g>
+
+  <g>
+    <rect class="card" x="800" y="96" width="168" height="216" rx="16" fill="url(#halves)"/>
+    <rect x="812" y="118" width="144" height="38" rx="19" fill="url(#pill-halves)"/>
+    <text class="model" x="884" y="143">haiku → opus</text>
+    <text class="stage" x="884" y="216" fill="url(#text-halves)">Swarm</text>
+    <text class="skill" x="884" y="254" fill="url(#text-halves)"><tspan x="884" dy="0">dispatching-</tspan><tspan x="884" dy="22">hordes</tspan></text>
+  </g>
+
+  <g>
+    <rect class="card" x="1004" y="96" width="168" height="216" rx="16" fill="#383790"/>
+    <rect x="1032" y="118" width="112" height="38" rx="19" fill="#d8d7f7"/>
+    <text class="model" x="1088" y="143">opus</text>
+    <text class="stage" x="1088" y="216" fill="#ffffff">Verify</text>
+    <text class="skill" x="1088" y="262" fill="#ffffff"><tspan x="1088" dy="0">horde-qa</tspan></text>
+  </g>
+
+  <g>
+    <rect class="card" x="1208" y="96" width="168" height="216" rx="16" fill="#21796b"/>
+    <rect x="1236" y="118" width="112" height="38" rx="19" fill="#d1ece5"/>
+    <text class="model" x="1292" y="143">sonnet</text>
+    <text class="stage" x="1292" y="216" fill="#ffffff">Reflect</text>
+    <text class="skill" x="1292" y="254" fill="#ffffff"><tspan x="1292" dy="0">improving-</tspan><tspan x="1292" dy="22">hordev</tspan></text>
+  </g>
+
+  <text class="caption" x="700" y="436"><tspan fill="#f09e0f">haiku</tspan> does the volume. <tspan fill="#21796b">sonnet</tspan> designs and reflects. <tspan fill="#383790">opus</tspan> does the judgment.</text>
+</svg>

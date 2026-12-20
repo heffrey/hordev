@@ -65,16 +65,35 @@ tool.
 
 ## Status
 
-Version 0.8.5. The plugin manifest, both hooks, and the skill library exist. There is no
-build step. `tests/run.sh` runs a dependency-free bash suite that exercises both hooks and
-every script beside a skill against fixture projects; run it before committing a change to
-any of them. Skill prose itself is still validated by reading it.
+Version 1.0.0. The plugin manifest, four hooks, the skill library with stack `overlays/`, and
+the `evals/` harness exist. The hooks, by event: `session-start.sh` (`SessionStart`),
+`subagent-guard.sh` (`PreToolUse`), `subagent-stop.sh` (`SubagentStop`) and `reflect.sh`
+(`Stop`). The two subagent hooks and the wave gate share `hooks/lib.sh`. The guard and the
+stop gate act only while a wave is open (`check-dispatch.sh open`); `HORDEV_GUARD=off` turns
+both off. No per-harness adapters ship, and Codex support is deferred to a later release.
+
+There is no build step. `tests/run.sh` runs every `tests/*.test.sh` at once (about a minute):
+every hook, script, skill budget (at most 200 lines and 1,600 words), overlay link, and the
+phrases in `tests/skill-anchors.txt`. Run it before committing a change.
+`evals/run-evals.sh` runs the fresh-model scenarios in `evals/scenarios/`, one file per skill.
+`evals/live-hooks.sh` runs the hooks against real headless sessions; run it before releasing
+a change to `hooks/`. CI does not, because it costs usage.
 
 The self-improvement loop has produced several rounds of amendments, and since 0.7.0 counts
-failures by class across every project's run log. It has still run across only a handful of
-projects.
+failures by class across every project's run log. Since 0.9.0 it routes fixes across three
+targets: universal rules (`SKILL.md`), stack playbooks (`overlays/`), and deterministic checks
+(`hooks/`). Release 1.0.0 was built by a hordev run on this repository; its assumptions and
+failures are in `.hordev/assumptions.md` and `.hordev/run-log.md`.
 
 ## Releasing
+
+### When a change needs a major version
+
+`README.md` lists what 1.x promises not to break under "What 1.0 promises". Removing or
+renaming any item there, or changing what it means, needs a major version. Adding to one
+is a minor version, for example a new failure class, a new `HORDEV_*` variable or a new
+skill. Skill wording, overlays, hook internals and evals are not promised and ship as
+patches. If unsure which a change is, it is a major version.
 
 ### When to release
 
@@ -145,22 +164,27 @@ update. A merged amendment is live as soon as the clone is pulled.
 
 ## Target architecture
 
-hordev is expected to ship as a Claude Code plugin, mirroring superpowers' structure:
+hordev ships as a Claude Code plugin, mirroring superpowers' structure:
 
 - `.claude-plugin/plugin.json` — plugin manifest (name, version, author, license, keywords).
-- `skills/<skill-name>/SKILL.md` — one directory per skill. `SKILL.md` carries YAML
-  frontmatter with `name` and a `description` that states *when to use* the skill, since that
-  description is the only thing a model sees when deciding whether to invoke it. Supporting
-  files (prompts, references, scripts) live beside `SKILL.md` in the same directory.
-- `hooks/` — session lifecycle hooks, notably whatever injects the entrypoint skill at
-  session start.
-- `scripts/` — tooling for building, validating, and installing skills.
-- `tests/` — skill validation and behavioral tests.
+  `marketplace.json` beside it is what installs read.
+- `skills/<skill-name>/SKILL.md` — one directory per skill (`<= 200` lines and 1,600 words,
+  enforced by `tests/skills-eval.test.sh`). `SKILL.md` carries YAML frontmatter with `name`
+  and a trigger `description`. Stack-specific playbooks live under `overlays/` and
+  supporting scripts live beside `SKILL.md`.
+- `hooks/` — `hooks.json` registers `session-start.sh` (`SessionStart`), `subagent-guard.sh`
+  (`PreToolUse`), `subagent-stop.sh` (`SubagentStop`) and `reflect.sh` (`Stop`);
+  `lib.sh` holds what the subagent hooks and the wave gate share.
+- `scripts/` — tooling for versioning and git hooks.
+- `evals/` — fresh-model scenarios (`scenarios/<skill>.md`), `run-evals.sh`, `live-hooks.sh`.
+- `tests/` — dependency-free bash tests for hooks, scripts, docs and skill hygiene.
+  `tests/docs.test.sh` checks the four public documents against the repository.
 
-Superpowers also carries per-harness adapter directories (`.codex-plugin`, `.pi`,
+Superpowers carries per-harness adapter directories (`.codex-plugin`, `.pi`,
 `.hermes-plugin`, `.cursor-plugin`, and similar) so its skills load outside Claude Code.
-Decide deliberately whether hordev takes on that portability surface — it is a real
-maintenance cost.
+hordev ships no per-harness adapters. A Codex launcher was proposed in PR #11; Codex
+support is deferred, and only the parts of that PR that also help Claude Code were taken.
+Taking on that portability surface is a real maintenance cost and needs a decision first.
 
 ### The entrypoint skill
 
@@ -187,7 +211,8 @@ hordev is not a rename of that set. The divergences that define the project:
   horde-sized fan-out, agents chosen for speed, decomposition rules that keep tasks
   independent, and a merge/reconcile story for their output.
 - Verification has to survive that fan-out: many agents producing work concurrently need
-  cheaper, more automatic checking than a sequential workflow does.
+  cheaper, more automatic checking than a sequential workflow does, ending in a fresh-context
+  Opus verifier (`horde-qa`) free of orchestrator confirmation bias.
 - Reflection is a stage of the run, not a thing the user remembers to ask for.
   `improving-hordev` is the sixth stage, triggered by the `Stop` hook rather than by
   judgment, because reflection that depends on an agent choosing to reflect does not happen.
@@ -200,20 +225,18 @@ Model choice is part of the architecture, not a per-task judgment call. The spli
 horde thesis — cheap and fast for the volume work, expensive and careful for the work that
 decides:
 
-- **Haiku (`claude-haiku-4-5-20251001`, `model: "haiku"`) — spec writing and TDDs.** These are
-  high-volume, well-scoped, template-shaped artifacts. Producing them fast and in parallel
-  matters more than producing them perfectly; the prototype and QA catch what is wrong. This
-  is also what makes horde-sized fan-out affordable.
-- **Sonnet 5 (`claude-sonnet-5`, `model: "sonnet"`) — Reflect, and bounded judgment on
-  existing code.** Work with a clear end state whose failure no test would catch: removing a
-  feature across files others wrote, scaffolding version choices, tone-sensitive copy. Haiku's
-  misses there were expensive; opus is more than the task needs. The Reflect stage runs here
-  because its output is a proposal read before it is applied.
-- **Opus 5 (`claude-opus-5`, `model: "opus"`) — orchestration and QA.** Decomposing work so
-  agents stay independent, dispatching the horde, and reconciling what comes back are the
-  judgment-heavy steps, and they are the ones that fail expensively. QA sits here for the same
-  reason: with no user approval gate on the TDD, verification is the only thing standing
-  between a wrong spec and a wrong prototype, so it gets the strongest model.
+- **Haiku (`model: "haiku"`) — rapid specs and Swarm implementation fan-out.**
+  High-volume, well-scoped work where speed and parallelism make horde-sized
+  fan-out affordable.
+- **Sonnet (`model: "sonnet"`) — `writing-tdds`, Reflect, bounded judgment on
+  existing code, and escalated worker retries.** A TDD is a single-agent contract
+  that every downstream worker compiles against with no approval gate; upgrading
+  it to Sonnet eliminates weak naive examples at negligible cost. Bounded judgment
+  (feature removals, scaffolding version choices, tone-sensitive copy) and 1-step
+  cascade retries on worker logic bugs also run here.
+- **Opus (`model: "opus"`) — orchestration and fresh-context QA.** Decomposing
+  work, dispatching, reconciling seams, and running `horde-qa` as an independent
+  fresh-context verifier sit here because they carry the highest blast radius.
 
 Skills that dispatch agents should set `model` explicitly rather than inheriting a default,
 so the split holds no matter what the session is configured with.

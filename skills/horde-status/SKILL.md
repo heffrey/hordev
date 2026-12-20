@@ -26,6 +26,11 @@ Written in the reply, not published as a page. Scannable, not narrative.
 
 ## The report IS, in this order
 
+Blocking lines come first, above the run header. When a run has reconciled and
+horde-qa has no report, the first blocking line is `horde-qa: NOT RUN`, above
+anything that sounds finished: a percentage, "tests pass", a check mark. A
+falsified assumption of large blast radius goes above it.
+
 ### 1. Run header
 
 One block. Run name, branch, worktree path, and the stage.
@@ -144,11 +149,6 @@ When an agent's claim and the tree disagree, report the tree and say the agent c
 |---|---|
 | Scoring a task 90% on the agent's word | Unverified by you is 65; QA-passed is 90 |
 | Marking Verify ✓ because tests pass | Only `horde-qa` closes Verify |
-| Omitting the ledger | It is the only place the user learns what you decided |
-| Burying a falsified existential assumption | It goes first, in plain English |
-| Dropping agents that returned nothing | They are rows at the percentage they reached |
-| Omitting the model per agent | Model assignment is architecture here; show it |
-| "The horde is working on it" | Name the agent, the model, and the owned paths |
 | Reporting a run as isolated without checking | Confirm the worktree; an unisolated horde is an emergency |
 | Listing next steps sequentially by habit | Say plainly which can run at once |
 | Prose buckets instead of bars | Every task gets a bar and a number |

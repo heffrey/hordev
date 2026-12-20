@@ -9,6 +9,9 @@
 # appended to by hooks/reflect.sh. The vocabulary is read from the table in this
 # skill's SKILL.md, so there is one list and it cannot drift from this script.
 #
+# Exit 0 once the table is printed. A log that is missing or cannot be read is
+# named under the table. Exit 2 with no index to read, or no vocabulary.
+#
 # Depends on bash and POSIX tools only.
 set -uo pipefail
 
@@ -63,7 +66,7 @@ printf '%s' "$pairs" | grep . | awk -F'\t' '
   | while IFS="$(printf '\t')" read -r class entries nlogs; do
       if [ "$class" = other ]; then
         bar="not a class; three alike earn one"
-      elif ! printf '%s\n' "$vocabulary" | grep -qxF "$class"; then
+      elif ! grep -qxF "$class" <<< "$vocabulary"; then
         bar="unknown class, not in the vocabulary"
       elif [ "$entries" -ge 3 ]; then
         bar="recurring: rewrite"

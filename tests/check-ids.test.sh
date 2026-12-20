@@ -44,9 +44,60 @@ printf 'Hash with SHA-256, dates as ISO-8601, see RFC-822 and CVE-2024-1234.\nMo
 out=$(bash "$C" "$H"); status=$?
 assert_status "hashes, standards and short numbers are not citations" "$status" 0
 
+# A weakness class cited from a security spec is a standard, not a decision.
+printf 'Deserialization is CWE-502.\n' > "$H/specs/security.md"
+out=$(bash "$C" "$H"); status=$?
+assert_status "a CWE weakness id is not a citation" "$status" 0
+rm "$H/specs/security.md"
+
+# A range allocates IDs to a later writer; neither end is a citation. Dispatch
+# prompts that gave each spec writer "NS-100..NS-199" failed the gate.
+printf 'Write your entries in NS-100..NS-199.\n' > "$H/dispatch/spec-writer.md"
+out=$(bash "$C" "$H"); status=$?
+assert_status "both ends of an ID range are allocations, not citations" "$status" 0
+printf 'Write your entries in NS-100..NS-199, building on NS-007.\n' > "$H/dispatch/spec-writer.md"
+out=$(bash "$C" "$H"); status=$?
+assert_status "an ID beside a range is still a citation" "$status" 1
+assert_contains "and is named" "$out" "NS-007"
+rm "$H/dispatch/spec-writer.md"
+
+# BSD awk aborts when a slice of the line cuts a multibyte character in half,
+# and the rest of that file then goes unread. The arrow sits two bytes after an
+# ID; the phantom is further down.
+printf 'Only that value (A-017) \342\206\222 silent.\n\342\200\234A-019\342\200\235 too.\nPer A-777, no.\n' > "$H/specs/arrows.md"
+out=$(bash "$C" "$H" 2>&1); status=$?
+assert_status "a phantom below an ID beside a multibyte character still fails" "$status" 1
+assert_contains "and is named" "$out" "arrows.md:3: A-777"
+assert_not_contains "with no complaint from awk" "$out" "multibyte"
+rm "$H/specs/arrows.md"
+
+# A file awk could not read is not a clean file. The stub fails on one file that
+# is neither the first nor the last.
+S=$(scratch)
+printf 'No IDs here.\n' > "$H/specs/middle.md"
+printf '#!/bin/sh\ncase "$*" in *middle.md*) exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v awk)" > "$S/awk"
+chmod +x "$S/awk"
+out=$(PATH="$S:$PATH" bash "$C" "$H" 2>&1); status=$?
+assert_status "a file awk gave up on fails the check" "$status" 2
+assert_contains "and is named" "$out" "specs/middle.md"
+assert_not_contains "and the ledger is not called ok" "$out" "ok:"
+rm -rf "$S" "$H/specs/middle.md"
+
 printf 'The ZZ-900 widget.\n' >> "$H/specs/noise.md"
+assert_contains "a failure says how to skip a prefix that is not a ledger's" "$(bash "$C" "$H" 2>&1 >/dev/null)" 'HORDEV_ID_IGNORE="ZZ"'
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?
 assert_status "HORDEV_ID_IGNORE extends the ignore list" "$status" 0
+
+# The ledger was once piped into grep -q, which stops at the first match. The writer
+# then failed, pipefail took that for "not found", and a defined ID was reported as
+# missing: in 1 run of 100 on a busy machine, in every run on a ledger too long for
+# one pipe.
+L=$(scratch); mkdir "$L/specs"
+awk 'BEGIN { for (i = 1; i <= 12000; i++) printf "## BG-%05d: x\n", i }' > "$L/assumptions.md"
+printf 'See BG-00001.\n' > "$L/specs/a.md"
+out=$(bash "$C" "$L" 2>&1); status=$?
+assert_status "an ID at the top of a long ledger is found" "$status" 0
+rm -rf "$L"
 
 # The run log and proposals may name IDs freely; they are not decisions.
 printf 'EVENT: A-099 was cited and never written.\n' > "$H/run-log.md"

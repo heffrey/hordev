@@ -29,13 +29,13 @@ Set candidates side-by-side in writing before the race starts: what does each do
 
 - **Spec:** Every candidate gets the same feature spec. Use `rapid-spec` first; do not re-spec per candidate.
 - **Acceptance tests:** Same test suite. Write them once, run all candidates against them.
-- **Budget:** Same token count per candidate. Set it beforehand. If one reaches its limit first, it does not get more.
+- **Budget:** Bound every candidate the same way, with something you can observe. That is wall-clock, turns or deliverables, and a token cap only where the harness enforces and reports one. Set the bound beforehand; a candidate that reaches it does not get more.
 - **Thinness:** Every candidate follows `prototype-first` — no over-engineering, no premature abstractions. A race where one candidate optimized for scale while the others stayed thin teaches nothing.
 - **Timeline:** Candidates run in parallel. Do not start the second after seeing the first.
 
 ## Isolation
 
-Each candidate needs its own worktree. Use the `isolating-horde-workspaces` conventions — do not share checkouts or run code that might affect siblings.
+Each candidate needs its own worktree. Use the `isolating-horde-workspaces` conventions — do not share checkouts or run code that might affect siblings. Each candidate's worktree is its own wave, so open the wave gate once per worktree (`dispatching-hordes`).
 
 Dispatch candidates as parallel agents with identical prompts that name only their candidate identity and the shared spec path.
 
@@ -81,7 +81,7 @@ Example assumption entry:
 
 Decided: modal-ui, over inline-ui and sidebar.
 
-Rationale: modals carry multi-step workflows; inline hit the token limit
+Rationale: modals carry multi-step workflows; inline hit the turn bound
 before passing acceptance tests.
 
 Rejected: inline-ui (failed tests), sidebar (untested).
@@ -110,14 +110,14 @@ Show the user:
 |------|---------------|-----------|
 | Racing to avoid deciding | The axes are not real; you just wanted someone else to pick | Commit to one; use `rapid-spec` to settle the question |
 | Cosmetic variants | Candidates only differ in UI polish, naming, or code style | Merge them; do not race |
-| Favorite gets extra help | One candidate got more tokens, a head-start, or looser spec interpretation | Restart with fair rules or commit |
+| Favorite gets extra help | One candidate got a looser bound or a head-start, or a looser spec interpretation | Restart with fair rules or commit |
 | Judging on aesthetics | Picking based on "this code is cleaner" or "I like this design better" | Re-judge on the criteria you wrote down. If criteria don't exist, the race was not fair |
 | All succeed equally | Every candidate passed every test with no differentiation | The axes were not real. Commit to whichever is simplest or pick one. |
 
 ## Battle cry
 
-"Victory or death!" — when the candidates launch. Every loser gets deleted;
-that is the bargain the line is describing.
+"Victory or death!" — when the candidates launch. Only one candidate advances;
+the rest stay on their branches until the user has seen the report.
 
 Once, at that moment — not every message, and never two messages running. Full
 rules in `using-hordev` § Voice: conversational output only, never in artifacts,

@@ -6,6 +6,183 @@ log. A failure seen twice earns a rule; seen three times, a rewrite.
 Versions 0.2.0 through 0.4.0 were tagged retroactively. There is no release
 before 0.2.0.
 
+## 1.0.0 — 2026-12-20
+
+The first stable release. It folds in 0.8.6 and 0.9.0, which were never
+released, so an install on 0.8.5 gets all of it at once. 1.0.0 was built by a
+hordev run on this repository.
+
+### What you will notice, and what to do
+
+- **Two hooks now block subagents.** Both act only while a wave is open. Before
+  dispatching, run `skills/dispatching-hordes/check-dispatch.sh open <worktree>
+  <prompt>...` (the wave gate); after reconcile, run `check-dispatch.sh close
+  <worktree>`. With no open wave, the main session and every other session are
+  untouched, and the saved prompts of a finished run do not turn the hooks on.
+  `dispatching-hordes` tells the orchestrator to do this, so you do nothing
+  unless you dispatch by hand.
+  - The gate refuses a prompt whose `OUTPUT` block it cannot read one way, a path
+    that no file can match (`src/a.ts:12`, `src/widgets/...`), two prompts that own
+    the same file, and an assumption ID the ledger does not define. When it passes,
+    it prints what each prompt may write, and each path that a later bullet of the
+    prompt starts with.
+  - The guard (`subagent-guard.sh`, `PreToolUse`) denies a subagent git that
+    writes, `EnterWorktree`, and a write to a file no prompt in the wave lists
+    under `OUTPUT`. `git stash list`, `git tag -l` and other read-only forms go
+    through, and so do dry runs and a `git fetch` that writes no local branch. It
+    looks inside `bash -c`, `$(...)` (in a heredoc too), `xargs`, `sudo` and
+    `find -exec`; `tests/fixtures/guard-denied.tsv` lists the commands it is tested
+    to refuse.
+    It is a guardrail, not a sandbox; the README lists what it misses.
+  - The stop gate (`subagent-stop.sh`, `SubagentStop`) sends a worker back once
+    if it stopped before doing any work, or left a stub marker in a file it
+    reports on. It reads the transcript: a worker that called no editing tool and
+    ran nothing but commands that read goes back whatever it says, unless it states
+    that it is BLOCKED, what it needs, or that nothing needed changing. After any
+    other command the last message decides. An agent whose prompt lists no file is
+    not judged, nor is one told to check what another agent was asked to do. Being
+    sent back costs the worker one turn.
+    On 287 plans and questions from workers that had only read, it sent back 279.
+    When the worker had also run the tests it sent back 14 of 93, so `horde-qa` has
+    to catch the rest. Of finished reports it sent back none of 176 whose agent had
+    edited a file, 4 of 72 that had worked through Bash, and 9 of 72 that had run
+    the tests and found nothing to change.
+  - `HORDEV_GUARD=off` turns both off. It is the only value.
+- **Session start.** `session-start.sh` takes 0.02 s on macOS with Bash
+  3.2, down from 5.6 s, by escaping the skill line by line (from PR #11).
+- **The whole entrypoint skill arrives.** Claude Code cuts a hook's text at
+  10,000 characters and shows the model the first 2,000. In 0.8.5 `using-hordev`
+  was 13,738, so a session saw its opening and a file path. It is now under the
+  cap, and the suite fails if it grows past it.
+- **The Stop hook is cheap.** `reflect.sh` no longer recounts failures across
+  every indexed run log on every turn. It keeps a checksum of what the count
+  depends on in `~/.claude/hordev/counted` and recounts only when that changes.
+  On macOS with Bash 3.2 and 25 logs on disk, a turn in a project that has never
+  used hordev went from 0.86 s to 0.05 s. `counted` is a cache; delete it at any
+  time and the next turn recounts.
+- **Reflect finds every worktree.** `reflect.sh` now reads run logs in every
+  worktree `git worktree list` reports, wherever it lives, and counts all
+  worktrees of one repository as one project. It was limited to
+  `.claude/worktrees/*/`. It waits while a wave is open, and does not ask again
+  once the session has sent out its Reflect agent. A run that did as the skill
+  says was asked anyway, and its answer took the place of its final message. On
+  macOS it also took projects whose folder names differ only in Japanese or Chinese
+  characters for one, and no longer does.
+- **`check-ids.sh` no longer passes a file it half read.** On macOS, awk gave up
+  at the first line where a three-byte slice split a character such as an
+  arrow, and every ID below it went unchecked. It now reads the whole file and
+  exits 2 when it cannot read one, which keeps the wave gate shut. It no longer
+  calls a defined ID missing, which it did now and then on a busy machine. It also
+  skips both ends of an ID range such as `NS-100..NS-199` and ignores `CWE-`
+  ids (0.8.6). `HORDEV_ID_IGNORE` still adds prefixes.
+- **`validate-run-log.sh` explains an old log.** A log with no `EVENT:` line gets
+  one diagnosis and the field mapping from the pre-0.8 prose format, not an
+  error per line.
+- **README has a "What 1.0 promises" section.** It lists what will not change
+  inside 1.x: artifact paths, the run log's five fields and classes, the
+  `OUTPUT` grammar and `WORKTREE:` line, six `HORDEV_*` variables, four files in
+  `~/.claude/hordev/`, skill names, and four scripts' names, arguments and exit
+  codes. Breaking one needs a major version. Skill wording, overlays, hook
+  internals and evals are not promised.
+- **Evals and tests.** `evals/scenarios/<skill>.md` replaces `evals/scenarios.md`:
+  86 scenarios, one file per skill, each able to require several patterns,
+  forbid others and load an overlay. `evals/run-evals.sh` takes
+  `[--dry-run] [--skills <dir>] [--jobs <n>] [filter]`. `tests/skill-anchors.txt`
+  lists one phrase per rule, so a compression that drops a rule fails the
+  suite, and `SKILL.md` is capped at 1,600 words as well as 200 lines.
+  `tests/run.sh` runs every test file at once (about a minute).
+  `evals/live-hooks.sh` runs the hooks against three real headless sessions, one
+  in auto mode; run it before releasing a change to `hooks/`. CI does not.
+
+### Skill changes
+
+New rules, by the skill that owns each:
+
+- `rapid-spec`: a checkable fact cites its primary source; a safety property is
+  checked against the code that enforces it; a seam in scope names both sides;
+  a mid-run correction gets the same review as the spec; the word budget leaves
+  out the quoted request; a build that changes something the request never
+  mentions is a misread.
+- `writing-tdds`: every Protocol has a production implementation or a stated
+  deferral; a fake fails the way the real client fails; a dedupe test counts
+  the work; a safety property meets a misbehaving dependency. From 0.8.6:
+  dry-run each unit against the Implementation Notes, assert the shape each call
+  site sends to an external API, prove an absence scan read files, and keep
+  timeout margins wide. Date logic loads the ship overlay in `explore` mode.
+- `decomposing-for-hordes`: no unowned obligation; values from one shared pool
+  are assigned, not picked; the forced-edit grep is keyed on the files a task
+  owns. New overlay `wave-zero-checks.md`.
+- `dispatching-hordes`: the wave gate, `check-dispatch.sh open` and `close`; an
+  agent that needs a file it does not own stops and says so; the linter joins
+  the verify command; every name put in a prompt is grepped first; safety
+  prompts invite pushback; every wave ends in a checkpoint commit. New overlays
+  `wave-gate.md`, `machine-limits.md` and `ui-mobile.md`.
+- `isolating-horde-workspaces`: the setup block uses the worktree the session is
+  already in instead of adding a second one whose writes are refused; the base
+  is the branch the user named, only the files the work needs are carried in,
+  and the user's work is never stashed or discarded (the last two from PR #11).
+  Each run gets its own branch, tracking nothing, even when the base exists only
+  on the remote, and the block prints the base it used. The horde's worktree is
+  ignored in the user's checkout, where `git add .` used to commit it as a
+  submodule. A per-agent worktree now sits in `.worktrees/` inside the horde's,
+  ignored by git: a pinned session can write there, and a checkpoint does not
+  commit it. Teardown removes those first and
+  stops at one that holds uncommitted work. The checkpoint before it stops when the
+  worktree is gone; in 0.8.5 `git add .` and `git commit` then ran in whatever folder
+  the session was in, which could be the user's checkout.
+  `tests/isolation-setup.test.sh` runs all four blocks as printed.
+  Sibling repositories move to the overlay `sibling-repos.md`.
+- `reconciling-horde-output`: when new code fails an old test, an independent
+  source says which is wrong; lint runs at every wave; a shim written to
+  respect file ownership is removed; the wave is closed before QA.
+- `racing-prototypes`: bound every candidate by something you can observe
+  (wall-clock, turns or deliverables), not a token count (from PR #11).
+- `horde-qa`: check where the code runs and mirror CI and the full build; diff
+  against the default branch as fetched now; trace every instruction, module,
+  Protocol, computed field and interface the spec names back to source. The
+  instructions that 0.9.0's compression had dropped are back. QA ends: one fresh
+  pass over the fixes, and after that only a blocker is fixed before handover. New
+  overlays
+  `mobile-native.md`, `pr-merge-gate.md` and `web-deploy.md`.
+- `debugging-in-a-horde`: an automated browser is not a boundary. Two statistics
+  (70% of bugs at seams, seam bugs 7 to 1) are gone: no run log supports them.
+- `using-hordev`: a run is not done until horde-qa has written its report; shared
+  concepts get one name and one owning slice before parallel slices go out; a
+  spec the user already trusts is named as a superpowers job; a prompt gives the
+  end state that parallel tasks reach, not a count a sibling is changing.
+- `writing-hordev-skills`: an eval scenario asks for a closed answer where it can,
+  and a changed pattern is tried on wrong answers too.
+- `horde-status`: `horde-qa: NOT RUN` leads the report when a run reconciled with
+  no QA report.
+- `assumption-ledger`: an entry that hands work to QA is listed in the QA plan
+  by ID.
+- `improving-hordev`: the `unchecked-fact` class (a checkable fact asserted from
+  memory, and the tests agreed with it: five entries in two projects) and
+  validate the run log after every append. From 0.8.6, the `tdd-defect` class: a
+  TDD unit that could not be passed correctly as written.
+
+From 0.9.0:
+
+- Stage 5 (Verify) dispatches a fresh `opus` agent given only the verbatim
+  request, spec, TDD, ledger, worktree and `.hordev/dispatch/`.
+- Specs declare `Mode: explore` or `Mode: ship`. `explore` runs thin happy-path
+  TDDs; `ship` adds boundary and route TDDs, deployed-runtime smoke and merge
+  gating.
+- `writing-tdds` runs on `sonnet`, not `haiku`. `dispatching-hordes` retries a
+  worker logic bug once on a fresh `sonnet` agent before calling a task
+  malformed.
+- Stack playbooks moved out of the core skills into `overlays/`, so every
+  `SKILL.md` stays under 200 lines. `improving-hordev` routes a proposal to
+  `SKILL.md`, an overlay, or `hooks/`.
+
+### Credit and scope
+
+Four parts came from PR #11 by @DTrejo: the session-start escaping, finding run
+logs through `git worktree list`, the base-branch and user's-checkout rules in
+`isolating-horde-workspaces`, and the observable bounds in `racing-prototypes`.
+The Codex launcher and runtime adapters in that PR are not in 1.0.0. Codex
+support is deferred to a later release; hordev ships no per-harness adapters.
+
 ## 0.8.5 — 2026-11-30
 
 `green-but-broken` recurred: six entries in one project's run, from

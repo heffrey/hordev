@@ -7,7 +7,10 @@
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FAILS=0
 
-scratch() { mktemp -d "${TMPDIR:-/tmp}/hordev-test.XXXXXX"; }
+# Every scratch directory of a test file lives in one root, removed when it exits.
+SCRATCH_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/hordev-test.XXXXXX") || exit 1
+trap 'chmod -R u+rwx "$SCRATCH_ROOT" 2>/dev/null; rm -rf "$SCRATCH_ROOT"' EXIT
+scratch() { mktemp -d "$SCRATCH_ROOT/XXXXXX"; }
 
 pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; [ $# -gt 1 ] && printf '        %s\n' "$2"; FAILS=$((FAILS + 1)); }
@@ -40,6 +43,20 @@ assert_json() {
     return
   fi
   if printf '%s' "$2" | jq -e . >/dev/null 2>&1; then pass "$1"; else fail "$1" "not valid JSON: $2"; fi
+}
+
+# cheap <name> <seconds> <command>...: runs the command in this shell, and fails if it
+# and its children used more CPU time than that. A limit on the clock failed in CI:
+# every test file runs at once, and a small machine starves some of them.
+cheap() {
+  local TIMEFORMAT='%U %S' name=$1 max=$2 log; shift 2
+  log=$(mktemp "$SCRATCH_ROOT/XXXXXX")
+  { time "$@"; } 2> "$log"
+  if tail -n 1 "$log" | tr , . | LC_ALL=C awk -v max="$max" '{ used = $1 + $2 } END { exit !(NR && used <= max) }'; then
+    pass "$name"
+  else
+    fail "$name" "seconds of CPU time, user and system: $(tail -n 1 "$log")"
+  fi
 }
 
 finish() {

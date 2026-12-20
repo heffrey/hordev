@@ -52,6 +52,12 @@ assert_not_contains "and does not block" "$out" '"decision"'
 assert_json "message is valid JSON" "$out"
 [ -e "$S/home/dormant" ] && pass "dormant marker written" || fail "dormant marker written"
 
+# In a UTF-8 locale macOS sort takes these three names for one.
+J=$(scratch); build "$J" 3 10
+for n in "0 日本語" "1 日本人" "2 日本国"; do mv "$J/proj${n% *}" "$J/${n#* }"; sed "s|/proj${n% *}/|/${n#* }/|" "$J/home/runs.md" > "$J/r" && mv "$J/r" "$J/home/runs.md"; done
+out=$(printf '{}' | env LC_ALL=en_US.UTF-8 CLAUDE_PROJECT_DIR="$J/日本語" HORDEV_HOME="$J/home" bash "$HOOK")
+assert_contains "three projects named in Japanese are three projects" "$out" "across 3 projects"
+
 out=$(hook "$S")
 assert_empty "dormant: next Stop is silent" "$out"
 
@@ -116,6 +122,52 @@ mkdir -p "$T/proj0/.hordev" && entry other > "$T/proj0/.hordev/run-log.md"
 out=$(hook "$T" HORDEV_REFLECT=off)
 assert_empty "HORDEV_REFLECT=off never blocks" "$out"
 assert_contains "and the log is still indexed" "$(cat "$T/home/runs.md")" "$T/proj0/.hordev/run-log.md"
+rm -rf "$T"
+
+# Counting reads every indexed log, and this hook runs after every turn in every
+# project. A Stop where nothing the count depends on has changed does not count.
+# The plugin copy below records each time its tally runs.
+T=$(scratch)
+build "$T" 2 4
+COPY="$T/plugin/skills/improving-hordev"
+mkdir -p "$T/plugin/skills"; cp -R "$REPO/skills/improving-hordev" "$COPY"
+mv "$COPY/tally-classes.sh" "$COPY/real-tally.sh"
+printf '#!/usr/bin/env bash\necho ran >> "%s/calls"\nexec bash "%s/real-tally.sh" "$@"\n' "$T" "$COPY" > "$COPY/tally-classes.sh"
+counted() { if [ "$(grep -c . "$T/calls" 2>/dev/null)" = "$2" ]; then pass "$1"; else fail "$1" "the tally ran $(grep -c . "$T/calls" 2>/dev/null) times, expected $2"; fi; }
+stop() { out=$(hook "$T" CLAUDE_PLUGIN_ROOT="$T/plugin" "$@" 2>&1); }
+
+stop;       counted "the first Stop counts" 1
+stop; stop; counted "a Stop where no log changed does not count again" 1
+assert_empty "and says nothing" "$out"
+entry other >> "$T/proj1/.claude/worktrees/run1/.hordev/run-log.md"
+stop;       counted "a log that changed in another project is counted" 2
+stop;       counted "once" 2
+stop HORDEV_CONVERGE_RUNS=4 HORDEV_CONVERGE_PROJECTS=2
+counted "a changed limit is counted" 3
+assert_contains "and acted on" "$out" 'has converged'
+stop HORDEV_CONVERGE_RUNS=4 HORDEV_CONVERGE_PROJECTS=2
+stop HORDEV_CONVERGE_RUNS=4 HORDEV_CONVERGE_PROJECTS=2
+assert_empty "dormant stays silent without counting" "$out"
+counted "after the one count that follows the new marker" 4
+rm -f "$T/home/dormant"
+stop HORDEV_CONVERGE_RUNS=4 HORDEV_CONVERGE_PROJECTS=2
+assert_contains "a marker deleted by hand is noticed" "$out" 'has converged'
+
+# A cache that cannot be written costs time, never an answer or an error.
+rm -rf "$T/home"; build "$T" 2 4; : > "$T/home/reflected"; : > "$T/calls"
+chmod 555 "$T/home"
+if [ -w "$T/home" ]; then
+  printf '  skip  a read-only home (running as root)\n'
+else
+  stop; stop; assert_empty "a read-only home: silent" "$out"; counted "and counts each time" 2
+fi
+chmod 755 "$T/home"
+
+# Eighty logs of a few entries each, as in a long-used index.
+rm -rf "$T/home" "$T"/proj*; build "$T" 8 80
+for log in "$T"/proj*/.claude/worktrees/*/.hordev/run-log.md; do entry other >> "$log"; entry other >> "$log"; touch -t "$OLDER" "$log"; done
+stop; stop   # the first asks for Reflect, the second counts
+cheap "a Stop with eighty logs indexed and none changed takes at most 1 s of CPU time" 1 stop
 rm -rf "$T"
 
 rm -rf "$S"
