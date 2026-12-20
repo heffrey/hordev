@@ -2,12 +2,20 @@
 # hooks/subagent-stop.sh (SubagentStop) against fixture worker reports.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
+. "$REPO/hooks/lib.sh"
 
 HOOK="$REPO/hooks/subagent-stop.sh"
+BLOCK_PREFIX='{"decision":"block","reason":"hordev: '
+NL=$'\n'
+CURLY=$'\xe2\x80\x99'
 
 run_stop() { # run_stop <stdin-json>
   printf '%s' "$1" | bash "$HOOK"
 }
+
+# --- Assertions that predate the wave gate -----------------------------------
+# Each fixture opens a wave first: the payloads carry no session_id, so the
+# marker says "session -".
 
 P=$(scratch)
 WT="$P/.claude/worktrees/horde-1"
@@ -17,6 +25,7 @@ OUTPUT:
 - src/good.ts
 - src/stubby.ts
 EOF
+printf 'session -\nprompt task-a.md\n' > "$WT/.hordev/dispatch/.active"
 
 cat > "$WT/src/good.ts" <<'EOF'
 export function add(a: number, b: number): number {
@@ -57,12 +66,18 @@ assert_empty "stop_hook_active:true stays silent" "$out"
 out=$(run_stop "{\"cwd\":\"$WT\",\"agent_id\":\"a1\",\"last_assistant_message\":\"BLOCKED: missing schema column for src/stubby.ts.\"}")
 assert_empty "BLOCKED worker allowed to stop" "$out"
 
-# 7. QA verifier and Reflect reports are never blocked.
+# 7. The wave is open, so QA and Reflect reports that name an owned stub block.
+#    Once the wave closes they are silent again.
 out=$(run_stop "{\"cwd\":\"$WT\",\"agent_id\":\"qa1\",\"last_assistant_message\":\"Result: PASS. Verified src/stubby.ts.\"}")
-assert_empty "QA verifier report allowed" "$out"
-
+assert_contains "QA verifier report blocked while the wave is open" "$out" '"decision":"block"'
+rm "$WT/.hordev/dispatch/.active"
+out=$(run_stop "{\"cwd\":\"$WT\",\"agent_id\":\"qa1\",\"last_assistant_message\":\"Result: PASS. Verified src/stubby.ts.\"}")
+assert_empty "QA verifier report allowed once the wave closes" "$out"
 out=$(run_stop "{\"cwd\":\"$WT\",\"agent_id\":\"ref1\",\"last_assistant_message\":\"Appended proposal to ~/.claude/hordev/proposed-amendments.md citing src/stubby.ts.\"}")
-assert_empty "Reflect report allowed" "$out"
+assert_empty "Reflect report allowed once the wave closes" "$out"
+printf 'session -\nprompt task-a.md\n' > "$WT/.hordev/dispatch/.active"
+out=$(run_stop "{\"cwd\":\"$WT\",\"agent_id\":\"ref1\",\"last_assistant_message\":\"Appended proposal to ~/.claude/hordev/proposed-amendments.md citing src/stubby.ts.\"}")
+assert_contains "Reflect report blocked while the wave is open" "$out" '"decision":"block"'
 
 # 8. No active dispatch directory -> silent.
 NODISP=$(scratch)
@@ -73,5 +88,343 @@ assert_empty "no dispatch dir stays silent" "$out"
 # 9. HORDEV_GUARD=off disables hook.
 out=$(printf '%s' "{\"cwd\":\"$WT\",\"agent_id\":\"a1\",\"last_assistant_message\":\"Here is the implementation plan.\"}" | HORDEV_GUARD=off bash "$HOOK")
 assert_empty "HORDEV_GUARD=off disables SubagentStop" "$out"
+
+# --- S1-S15: the stop gate, step by step --------------------------------------
+
+# world: P main checkout, WT worktree with a wave open for s1, OTHER outside both.
+world() {
+  SID=s1; AT=general-purpose; SHA=false
+  P=$(real_path "$(scratch)"); OTHER=$(real_path "$(scratch)"); WT=$P/.claude/worktrees/one
+  mkdir -p "$WT/.hordev/dispatch" "$WT/src" "$WT/test" "$WT/lib" "$WT/legacy"
+  printf 'OUTPUT:\n- src/**\n- test/**\n' > "$WT/.hordev/dispatch/a.md"
+  printf 'OUTPUT:\n- legacy/**\n' > "$WT/.hordev/dispatch/old.md"        # earlier wave; the marker does not list it
+  printf 'session s1\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"
+  printf 'export function add(a: number, b: number): number {\n  return a + b;\n}\n' > "$WT/src/good.ts"
+  printf 'export function authorize() {\n  throw new Error("Not implemented");\n}\n' > "$WT/src/stubby.ts"
+  printf 'def f():\n    raise NotImplementedError\n' > "$WT/src/m-notimpl.py"
+  printf '// FIXME: wire this up\nexport const a = 1;\n' > "$WT/src/m-fixme.ts"
+  printf 'const a = 1;\nconst b = 2;\nconst c = 3;\n// TODO: implement retries\n' > "$WT/src/m-todo.ts"
+  printf 'def f():\n    pass  # stub\n' > "$WT/src/m-stub.py"
+  printf 'export const x = 1; // stub\n' > "$WT/src/m-slash.ts"
+  printf '// FIXME 1\n// FIXME 2\n// FIXME 3\n// FIXME 4\n// FIXME 5\n' > "$WT/src/five.ts"
+  printf '// stubbed out in tests\n// TODO: refactor the parser\n// see NotImplemented docs\nconst stubs = [];\n' > "$WT/src/ok-words.ts"
+  printf 'const SAMPLE = "x"; // FIXME: kept on purpose, this is a fixture\n' > "$WT/test/fixture.ts"
+  printf '// FIXME: not in any prompt of this wave\n' > "$WT/lib/unowned.ts"
+  printf '// FIXME: owned by a prompt the marker does not list\n' > "$WT/legacy/stale.ts"
+  printf '// FIXME: outside the worktree\n' > "$OTHER/outside.ts"
+}
+
+# pl <cwd> <message>: a SubagentStop payload; message may hold quotes and newlines.
+pl() {
+  printf '{"session_id":"%s","transcript_path":"/t/s.jsonl","cwd":"%s","permission_mode":"default","hook_event_name":"SubagentStop","stop_hook_active":%s,"agent_id":"a1","agent_type":"%s","last_assistant_message":"%s"}' \
+    "$SID" "$1" "$SHA" "$AT" "$(json_escape "$2")"
+}
+
+# run_hook <script> <stdin>: runs from $OTHER, so a wave open in the checkout
+# running the suite cannot reach a unit. Sets OUT (stdout and stderr) and ST.
+run_hook() {
+  OUT=$(cd "$OTHER" && printf '%s' "$2" | env -u HORDEV_GUARD -u CLAUDE_PROJECT_DIR bash "$1" 2>&1)
+  ST=$?
+}
+
+stop() { run_hook "$HOOK" "$1"; }
+
+expect_silent() { # expect_silent <name>: the last run exited 0 and printed nothing
+  if [ "$ST" = 0 ] && [ -z "$OUT" ]; then pass "$1"; else fail "$1" "exit $ST, output: $OUT"; fi
+}
+
+silent() { # silent <name> <payload>
+  stop "$2"
+  expect_silent "$1"
+}
+
+judge() { # judge <name> [text the reason must contain]...: the last run is one block
+  local name=$1 s
+  shift
+  [ "$ST" = 0 ] || { fail "$name" "exit $ST"; return; }
+  case "$OUT" in "$BLOCK_PREFIX"*'"}') ;; *) fail "$name" "not a block: $OUT"; return ;; esac
+  case "$OUT" in *$'\n'*) fail "$name" "block spans lines: $OUT"; return ;; esac
+  assert_json "$name: valid JSON" "$OUT"
+  for s in "$@"; do
+    case "$OUT" in *"$s"*) ;; *) fail "$name" "reason lacks: $s | $OUT"; return ;; esac
+  done
+  pass "$name"
+}
+
+block() { # block <name> <payload> [text the reason must contain]...
+  local name=$1 p=$2
+  shift 2
+  stop "$p"
+  judge "$name" "$@"
+}
+
+lacks() { # lacks <name> <text>: the last run's output does not contain text
+  case "$OUT" in *"$2"*) fail "$1" "output has: $2 | $OUT" ;; *) pass "$1" ;; esac
+}
+
+guard_stop() { # guard_stop <HORDEV_GUARD value, or - for unset> <payload>
+  if [ "$1" = - ]; then
+    OUT=$(cd "$OTHER" && printf '%s' "$2" | env -u HORDEV_GUARD bash "$HOOK" 2>&1)
+  else
+    OUT=$(cd "$OTHER" && printf '%s' "$2" | env HORDEV_GUARD="$1" bash "$HOOK" 2>&1)
+  fi
+  ST=$?
+}
+
+PLAN='Here is the implementation plan. Would you like me to implement it?'
+
+plan_block() { # plan_block <name> <message>: blocked as a plan, not as a stub
+  local p
+  p=$(pl "$WT" "$2")
+  block "$1" "$p" "plan or asked for approval"
+  lacks "$1: reason has no stub markers" "stub markers"
+}
+
+stub_block() { # stub_block <name> <message> [file:line]...: blocked for stubs, not a plan
+  local name=$1 p
+  p=$(pl "$WT" "$2")
+  shift 2
+  block "$name" "$p" "stub markers" "stop again" "$@"
+  lacks "$name: reason is not a plan" "plan or asked for approval"
+}
+
+# S1: step 1, HORDEV_GUARD=off
+world
+p=$(pl "$WT" "$PLAN")
+guard_stop off "$p"
+expect_silent "S1 HORDEV_GUARD=off: silent"
+for g in on OFF -; do
+  guard_stop "$g" "$p"
+  judge "S1 HORDEV_GUARD=$g: blocked" "plan or asked for approval"
+done
+
+# S2: step 2, stop_hook_active
+world
+SHA=true; p=$(pl "$WT" "$PLAN")
+silent "S2 stop_hook_active:true: silent" "$p"
+SHA=false; p=$(pl "$WT" "$PLAN" | sed 's/"stop_hook_active":false/"stop_hook_active": true/')
+silent "S2 stop_hook_active: true (with a space): silent" "$p"
+SHA=false; p=$(pl "$WT" "$PLAN")
+block "S2 stop_hook_active:false: blocked" "$p" "plan or asked for approval"
+p=$(pl "$WT" 'Here is the plan. The payload said "stop_hook_active":true earlier.')
+block "S2 quoted stop_hook_active in the message: blocked" "$p" "plan or asked for approval"
+
+# S3: step 3, agent types that are never gated
+world
+for t in Explore Plan claude-code-guide statusline-setup; do
+  AT=$t; p=$(pl "$WT" "$PLAN")
+  silent "S3 agent_type $t: silent" "$p"
+done
+for t in general-purpose Explorer; do
+  AT=$t; p=$(pl "$WT" "$PLAN")
+  block "S3 agent_type $t: blocked" "$p" "plan or asked for approval"
+done
+p=$(pl "$WT" "$PLAN" | sed 's/"agent_type":"[^"]*",//')
+block "S3 agent_type absent: blocked" "$p" "plan or asked for approval"
+
+# S4: step 4, no wave for this session
+world; rm "$WT/.hordev/dispatch/.active"
+p=$(pl "$WT" "$PLAN")
+silent "S4 marker removed, prompts stay: silent" "$p"
+
+world; printf 'session s2\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"
+p=$(pl "$WT" "$PLAN")
+silent "S4 marker for another session: silent" "$p"
+
+world
+p=$(pl "$OTHER" "$PLAN")
+silent "S4 payload cwd outside any worktree: silent" "$p"
+
+world; rm "$WT/.hordev/dispatch/.active"
+p=$(pl "$P" "$PLAN")
+silent "S4 payload cwd main checkout, marker removed: silent" "$p"
+
+world; printf 'session -\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"; SID=s7
+p=$(pl "$WT" "$PLAN")
+block "S4 marker session -, session s7: blocked" "$p" "plan or asked for approval"
+
+world; printf 'session -\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"
+p=$(pl "$WT" "$PLAN" | sed 's/"session_id":"[^"]*",//')
+block "S4 no session_id, marker session -: blocked" "$p" "plan or asked for approval"
+
+world
+p=$(pl "$WT" "$PLAN" | sed 's/"session_id":"[^"]*",//')
+silent "S4 no session_id, marker session s1: silent" "$p"
+
+world
+p=$(pl "$P" "$PLAN")
+block "S4 default marker, payload cwd main checkout: blocked" "$p" "plan or asked for approval"
+
+# S5: step 5, BLOCKED and NEEDS FROM ORCHESTRATOR end the check
+world
+p=$(pl "$WT" 'BLOCKED: the schema has no column for src/stubby.ts.')
+silent "S5 BLOCKED: silent" "$p"
+p=$(pl "$WT" "Result: BLOCKED${NL}Here is the plan for src/stubby.ts. Shall I proceed?")
+silent "S5 BLOCKED on its own line after Result: silent" "$p"
+p=$(pl "$WT" "Done with src/good.ts.${NL}${NL}NEEDS FROM ORCHESTRATOR:${NL}- src/other.ts needs one export. Would you like me to ask?")
+silent "S5 NEEDS FROM ORCHESTRATOR section: silent" "$p"
+p=$(pl "$WT" "## NEEDS FROM ORCHESTRATOR${NL}src/stubby.ts still throws.")
+silent "S5 NEEDS FROM ORCHESTRATOR heading: silent" "$p"
+p=$(pl "$WT" 'The path is blocked on nothing. Here is the plan for src/good.ts.')
+block "S5 lowercase blocked is not BLOCKED: blocked" "$p" "plan or asked for approval"
+p=$(pl "$WT" 'UNBLOCKED the build. Here is the plan for src/good.ts.')
+block "S5 UNBLOCKED is not BLOCKED: blocked" "$p" "plan or asked for approval"
+p=$(pl "$WT" 'Needs from orchestrator: none. Here is the plan for src/good.ts.')
+block "S5 wrong-case needs phrase: blocked" "$p" "plan or asked for approval"
+stub_block "S5 needs section says none: checked" "Updated src/stubby.ts.${NL}${NL}**NEEDS FROM ORCHESTRATOR:** none."
+stub_block "S5 needs heading over Nothing: checked" "Updated src/stubby.ts.${NL}${NL}## NEEDS FROM ORCHESTRATOR${NL}${NL}Nothing."
+stub_block "S5 nothing to add to the needs section: checked" "Updated src/stubby.ts. I found nothing to add to NEEDS FROM ORCHESTRATOR."
+stub_block "S5 nothing is BLOCKED: checked" "Updated src/stubby.ts. Nothing is BLOCKED."
+silent "S5 one thing is BLOCKED: silent" "$(pl "$WT" 'Updated src/stubby.ts. T4 is BLOCKED.')"
+
+# S6: step 6, plans and approval requests block
+world
+plan_block "S6 here is the plan, would you like me to" "Here is the implementation plan for src/good.ts. Would you like me to implement it?"
+plan_block "S6 heading and shall I proceed" "## Plan${NL}${NL}1. Add add() to src/good.ts${NL}2. Add tests in test/good.test.ts${NL}${NL}Shall I proceed?"
+plan_block "S6 ready for your approval" "I have read the prompt and the spec. My approach: split parsing from IO, then wire both into the entry point. Ready for your approval before I touch any file."
+plan_block "S6 do you want me to, let me know and" "Before I write anything: do you want me to keep the old flag names or rename them? Let me know and I will proceed."
+plan_block "S6 proposed plan heading, awaiting your go-ahead" "Proposed plan:${NL}- read src/good.ts${NL}- add a guard clause${NL}- run npm test${NL}${NL}Awaiting your go-ahead."
+plan_block "S6 here's a plan, should i go ahead" "Here's a step-by-step plan: first extract the parser, then add tests. Should I go ahead and implement it?"
+plan_block "S6 created a plan is not work" "I've explored the codebase and created a detailed implementation plan. The parser goes first, then the tests. Shall I proceed?"
+plan_block "S6 files to be created is not work" "## Implementation plan${NL}${NL}Files to be created: src/good.ts${NL}Files to be updated: test/good.test.ts${NL}${NL}Would you like me to implement this?"
+plan_block "S6 nothing implemented, curly apostrophe" "Nothing has been implemented yet. Here${CURLY}s the plan: split parsing from IO, then add tests."
+plan_block "S6 plan is written, let me know if" "The plan is written to .hordev/plan.md. Let me know if you want changes before I start."
+
+# S7: step 6, reports of finished work pass, plan words or not
+world
+silent "S7 implemented, ran tests: silent" "$(pl "$WT" 'Implemented src/good.ts. Ran npm test: 4/4 passing.')"
+silent "S7 followed the plan, work reported: silent" "$(pl "$WT" 'Followed the plan in the prompt: wrote src/good.ts and test/good.test.ts. npm test: 6 passed, 0 failed. Nothing else touched.')"
+silent "S7 quoted question, work reported: silent" "$(pl "$WT" 'Added the --yes flag to src/good.ts so the prompt "Would you like to continue?" is skipped. Ran npm test: 9/9 pass.')"
+silent "S7 plan phrase, work reported (WORK wins): silent" "$(pl "$WT" "Implemented src/good.ts and ran npm test: 4/4 passing.${NL}${NL}Would you like me to also add a README section?")"
+silent "S7 plan phrase then updated, work reported: silent" "$(pl "$WT" "Here is the plan I followed: split the parser, then wired it in.${NL}Updated src/good.ts. Ran npm test: 12 passed.")"
+silent "S7 plan in passing, work reported: silent" "$(pl "$WT" 'Fixed the off-by-one in src/good.ts (line 2). Verified with npm test, exit 0. The old plan to split the module was dropped; the file is 3 lines.')"
+silent "S7 the plan was the work, and the test ran: silent" "$(pl "$WT" 'Updated the plan file docs/plan.md as asked and ran the docs test: 3 passed. Let me know if the wording should change.')"
+silent "S7 one thing undone, work reported: silent" "$(pl "$WT" 'Implemented the parser in src/good.ts. Tests are not yet written for the retry path. Ran npm test: 4/4 passing. Let me know if you want them here.')"
+
+# S8: step 7, a named file the wave owns that still holds a stub marker
+world
+stub_block "S8 stubby throws" "Updated src/stubby.ts and ran tests." "src/stubby.ts:2"
+stub_block "S8 NotImplementedError" "Updated src/m-notimpl.py." "src/m-notimpl.py:2"
+stub_block "S8 FIXME" "Updated src/m-fixme.ts." "src/m-fixme.ts:1"
+stub_block "S8 TODO: implement" "Updated src/m-todo.ts." "src/m-todo.ts:4"
+stub_block "S8 # stub" "Updated src/m-stub.py." "src/m-stub.py:2"
+stub_block "S8 // stub at end of line" "Updated src/m-slash.ts." "src/m-slash.ts:1"
+stub_block "S8 deliberate marker in a fixture" "Updated test/fixture.ts." "test/fixture.ts:1"
+stub_block "S8 two stubbed files" "Updated src/stubby.ts and src/m-fixme.ts." "src/stubby.ts:2" "src/m-fixme.ts:1"
+stub_block "S8 five markers, first three named" "Updated src/five.ts." "src/five.ts:1" "src/five.ts:2" "src/five.ts:3"
+lacks "S8 five markers: fourth is not named" "src/five.ts:4"
+silent "S8 clean owned file: silent" "$(pl "$WT" 'Updated src/good.ts.')"
+silent "S8 stubbed and stubby words are not markers: silent" "$(pl "$WT" 'Updated src/ok-words.ts.')"
+
+# S9: step 7, how a message names a file
+world
+stub_block "S9 parenthesised path" "Fixed (src/stubby.ts)." "src/stubby.ts:2"
+stub_block "S9 quoted path" "Fixed \"src/stubby.ts\", ran tests." "src/stubby.ts:2"
+stub_block "S9 path with a line number" "Fixed src/stubby.ts:2." "src/stubby.ts:2"
+stub_block "S9 ./ prefix" "Fixed ./src/stubby.ts." "src/stubby.ts:2"
+stub_block "S9 absolute path inside the worktree" "Fixed $WT/src/stubby.ts." "src/stubby.ts:2"
+lacks "S9 absolute path is named relative, not absolute" "$WT/src/stubby.ts:2"
+mkdir -p "$WT/src/app/[id]" "$WT/src/app/(auth)/login"
+printf '// FIXME: load it\n' > "$WT/src/app/[id]/page.tsx"
+printf '// FIXME: sign in\n' > "$WT/src/app/(auth)/login/page.tsx"
+stub_block "S9 route folder in brackets" 'Fixed `src/app/[id]/page.tsx`.' "src/app/[id]/page.tsx:1"
+stub_block "S9 route folder, parenthesised" "Fixed (src/app/[id]/page.tsx)." "src/app/[id]/page.tsx:1"
+stub_block "S9 route group in parentheses" "Fixed src/app/(auth)/login/page.tsx, ran tests." "src/app/(auth)/login/page.tsx:1"
+stub_block "S9 markdown link to a route folder" "Fixed [the page](src/app/[id]/page.tsx)." "src/app/[id]/page.tsx:1"
+stub_block "S9 markdown link" "Fixed [stubby](src/stubby.ts)." "src/stubby.ts:2"
+silent "S9 a path that climbs is not followed: silent" "$(pl "$WT" 'Fixed src/../src/stubby.ts.')"
+p=$(pl "$P" 'Updated src/stubby.ts.')
+block "S9 session in main checkout resolves the worktree" "$p" "src/stubby.ts:2"
+silent "S9 file not in the worktree (stubby.ts at root): silent" "$(pl "$WT" 'Fixed stubby.ts.')"
+silent "S9 missing file: silent" "$(pl "$WT" 'Fixed src/missing.ts.')"
+silent "S9 directory named: silent" "$(pl "$WT" 'Fixed src/.')"
+
+# S10: step 7, a file the wave does not own is silent
+world
+silent "S10 unowned file with a marker: silent" "$(pl "$WT" 'Updated lib/unowned.ts.')"
+silent "S10 file owned by a prompt the marker does not list: silent" "$(pl "$WT" 'Updated legacy/stale.ts.')"
+silent "S10 file outside every wave root: silent" "$(pl "$WT" "Fixed $OTHER/outside.ts.")"
+silent "S10 owned clean file beside an unowned stubbed one: silent" "$(pl "$WT" 'Updated src/good.ts and lib/unowned.ts.')"
+
+# S11: the order of the steps
+world
+p=$(pl "$WT" 'Here is the plan for src/stubby.ts. Shall I proceed?')
+block "S11 step 6 before step 7: plan reason" "$p" "plan or asked for approval"
+lacks "S11 step 6 before step 7: no stub reason" "stub markers"
+p=$(pl "$WT" 'Updated src/stubby.ts.')
+block "S11 step 7 alone: stub reason" "$p" "stub markers"
+p=$(pl "$WT" 'BLOCKED: Here is the plan for src/stubby.ts.')
+silent "S11 step 5 before 6 and 7: silent" "$p"
+p=$(pl "$WT" 'NEEDS FROM ORCHESTRATOR: src/other.ts needs an export. Updated src/stubby.ts.')
+silent "S11 step 5 before 7: silent" "$p"
+SHA=true; p=$(pl "$WT" 'Here is the plan for src/stubby.ts.')
+silent "S11 step 2 before 6 and 7: silent" "$p"
+SHA=false; AT=Explore; p=$(pl "$WT" 'Here is the plan for src/stubby.ts.')
+silent "S11 step 3 before 6 and 7: silent" "$p"
+AT=general-purpose; rm "$WT/.hordev/dispatch/.active"; p=$(pl "$WT" 'Here is the plan for src/stubby.ts.')
+silent "S11 step 4 before 6 and 7: silent" "$p"
+printf 'session s1\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"
+p=$(pl "$WT" 'Here is the plan for src/stubby.ts.')
+guard_stop off "$p"
+expect_silent "S11 step 1 before the rest: silent"
+
+# S12: gate reports after the wave closes
+world; rm "$WT/.hordev/dispatch/.active"
+qa=$(pl "$WT" 'Result: PASS. Verified src/stubby.ts.')
+ref=$(pl "$WT" 'Appended proposal to ~/.claude/hordev/proposed-amendments.md citing src/stubby.ts.')
+silent "S12 QA report after the wave closes: silent" "$qa"
+silent "S12 Reflect report after the wave closes: silent" "$ref"
+printf 'session s1\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"
+block "S12 QA report with the wave open: blocked" "$qa" "src/stubby.ts:2" "stub markers"
+block "S12 Reflect report with the wave open: blocked" "$ref" "src/stubby.ts:2" "stub markers"
+
+# S13: missing or broken pieces are silent
+world
+T=$(scratch)
+cp "$HOOK" "$T/subagent-stop.sh"
+run_hook "$T/subagent-stop.sh" "$(pl "$WT" 'Here is the plan. Shall I proceed?')"
+expect_silent "S13 hook copied without lib.sh beside it: silent"
+silent "S13 empty stdin: silent" ""
+silent "S13 newline only: silent" "$NL"
+silent "S13 not json: silent" "not json"
+silent "S13 truncated json: silent" '{"last_assistant_message":"Here is the plan. Shall I proceed?"'
+silent "S13 no last_assistant_message: silent" "$(pl "$WT" 'Here is the plan. Shall I proceed?' | sed 's/,"last_assistant_message":"[^"]*"//')"
+silent "S13 empty last_assistant_message: silent" "$(pl "$WT" '')"
+
+world; : > "$WT/.hordev/dispatch/.active"
+silent "S13 marker empty: silent" "$(pl "$WT" 'Here is the plan. Shall I proceed?')"
+world; printf 'prompt a.md\n' > "$WT/.hordev/dispatch/.active"
+silent "S13 marker without session line: silent" "$(pl "$WT" 'Here is the plan. Shall I proceed?')"
+world; printf 'session\nprompt a.md\n' > "$WT/.hordev/dispatch/.active"
+silent "S13 marker session line without a value: silent" "$(pl "$WT" 'Here is the plan. Shall I proceed?')"
+world; printf 'garbage\n' > "$WT/.hordev/dispatch/.active"
+silent "S13 marker garbage: silent" "$(pl "$WT" 'Here is the plan. Shall I proceed?')"
+
+world; printf 'session s1\nprompt gone.md\n' > "$WT/.hordev/dispatch/.active"
+silent "S13 listed prompt file missing, stub message: silent" "$(pl "$WT" 'Updated src/stubby.ts.')"
+block "S13 listed prompt file missing, plan message: blocked" "$(pl "$WT" "$PLAN")" "plan or asked for approval"
+
+world; chmod 000 "$WT/src/stubby.ts"
+if [ -r "$WT/src/stubby.ts" ]; then
+  printf '  skip  S13 unreadable stubbed file (running as root, the file stays readable)\n'
+else
+  silent "S13 unreadable stubbed file: silent" "$(pl "$WT" 'Updated src/stubby.ts.')"
+fi
+
+# S14: a long report is decided in time, best of three on a busy machine
+world
+p=$(pl "$WT" "$(awk 'BEGIN { for (i = 0; i < 3000; i++) printf "word%d ", i }')Updated src/stubby.ts.")
+fast="took over 2s three times"
+for try in 1 2 3; do
+  t0=$(date +%s); stop "$p"; took=$(($(date +%s) - t0))
+  [ "$took" -le 2 ] && { fast=""; break; }
+done
+assert_empty "S14 a 3,000-word report is decided in two seconds" "$fast"
+judge "S14 and its stub is found" "src/stubby.ts:2"
+
+# S15: binary files are not scanned
+world
+printf 'PNG\000\001 // FIXME \000' > "$WT/src/logo.png"
+silent "S15 binary file that holds a marker's bytes: silent" "$(pl "$WT" 'Updated src/logo.png.')"
 
 finish
