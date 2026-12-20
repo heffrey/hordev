@@ -29,6 +29,8 @@ IGNORE=" SHA AES RSA ISO RFC CVE CWE UTF TLS SSL HTTP ECMA ES X ${HORDEV_ID_IGNO
 defined=""
 [ -r "$LEDGER" ] && defined=$(grep -oE '^## [A-Z][A-Z0-9]*-[0-9]{3,}:' "$LEDGER" | sed -E 's/^## //; s/:$//')
 
+NL=$'\n'
+
 files=$(find "$DIR" -type f -name '*.md' \
   ! -path "$LEDGER" ! -name run-log.md ! -name proposed-amendments.md | sort)
 
@@ -58,7 +60,7 @@ find_phantoms() {
     id=${hit##*: }
     prefix=${id%%-*}
     case "$IGNORE" in *" $prefix "*) continue ;; esac
-    printf '%s\n' "$defined" | grep -qxF "$id" && continue
+    case "$NL$defined$NL" in *"$NL$id$NL"*) continue ;; esac
     printf '%s\n' "$hit"
   done
 }

@@ -88,6 +88,17 @@ assert_contains "a failure says how to skip a prefix that is not a ledger's" "$(
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?
 assert_status "HORDEV_ID_IGNORE extends the ignore list" "$status" 0
 
+# The ledger was once piped into grep -q, which stops at the first match. The writer
+# then failed, pipefail took that for "not found", and a defined ID was reported as
+# missing: in 1 run of 100 on a busy machine, in every run on a ledger too long for
+# one pipe.
+L=$(scratch); mkdir "$L/specs"
+awk 'BEGIN { for (i = 1; i <= 12000; i++) printf "## BG-%05d: x\n", i }' > "$L/assumptions.md"
+printf 'See BG-00001.\n' > "$L/specs/a.md"
+out=$(bash "$C" "$L" 2>&1); status=$?
+assert_status "an ID at the top of a long ledger is found" "$status" 0
+rm -rf "$L"
+
 # The run log and proposals may name IDs freely; they are not decisions.
 printf 'EVENT: A-099 was cited and never written.\n' > "$H/run-log.md"
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?

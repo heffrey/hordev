@@ -87,6 +87,14 @@ assert_eq "relative gitdir: the main checkout is still named" "$(project_root "$
 rm -rf "$OUT"
 assert_empty "a registered worktree whose directory is gone has no wave" "$(wave_roots "$R" s1)"
 
+# The matcher reads to the end. When it stopped at the first match the writer failed,
+# and pipefail made the guard refuse an agent its own file in a wave with many.
+if awk 'BEGIN { print "src/a.ts"; for (i = 1; i <= 20000; i++) print "src/other/" i ".ts" }' | path_matches_surfaces src/a.ts; then
+  pass "a match at the top of a long list is a match"
+else
+  fail "a match at the top of a long list is a match"
+fi
+
 # --- The OUTPUT grammar
 PROMPT="$W/prompt.md"
 parse() { printf '%s\n' "$@" > "$PROMPT"; dispatch_surfaces "$W" "$PROMPT"; }

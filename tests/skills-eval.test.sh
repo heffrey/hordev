@@ -154,6 +154,11 @@ for tool in Bash EnterWorktree Edit Write NotebookEdit; do
   esac
 done
 
+# No pipe into grep -q. It stops reading at the first match, the writer fails, and
+# pipefail turns "found" into "not found" now and then. Use a here-string.
+early=$(cd "$REPO" && grep -rnE '\|[[:space:]]*([A-Z_]+=[^ ]* )?grep( -[A-Za-z]+)* -[A-Za-z]*q' hooks skills scripts evals tests --include='*.sh' | grep -v ':[[:space:]]*#')
+assert_empty "no script pipes into grep -q" "$early"
+
 # 8. The eval runner accepts every scenario file.
 eval_out=$(bash "$REPO/evals/run-evals.sh" --dry-run 2>&1)
 eval_rc=$?

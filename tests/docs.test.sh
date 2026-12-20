@@ -8,8 +8,8 @@ section() { awk -v h="$2" 'f && /^## /{exit} $0==h{f=1} f' "$D/$1" | tr '\n' ' '
 # has NAME TEXT PHRASE / lacks NAME TEXT PHRASE (fixed string); has_re / lacks_re (ERE, case-insensitive)
 has()      { case "$2" in *"$3"*) pass "$1" ;; *) fail "$1" "missing: $3" ;; esac; }
 lacks()    { case "$2" in *"$3"*) fail "$1" "present: $3" ;; *) pass "$1" ;; esac; }
-has_re()   { if printf '%s' "$2" | grep -Eiq -- "$3"; then pass "$1"; else fail "$1" "no match: $3"; fi; }
-lacks_re() { if printf '%s' "$2" | grep -Eiq -- "$3"; then fail "$1" "matches: $3"; else pass "$1"; fi; }
+has_re()   { if grep -Eiq -- "$3" <<< "$2"; then pass "$1"; else fail "$1" "no match: $3"; fi; }
+lacks_re() { if grep -Eiq -- "$3" <<< "$2"; then fail "$1" "matches: $3"; else pass "$1"; fi; }
 nonempty() { [ -s "$D/$2" ] && pass "$1" || fail "$1" "$2 missing or empty"; }
 events()   { grep -o '"[A-Za-z]*": \[' "$D/hooks/hooks.json" | grep -v '"hooks"' | tr -d '": ['; }
 hooksh()   { grep -o 'hooks/[a-z-]*\.sh' "$D/hooks/hooks.json" | sed 's#hooks/##'; }
@@ -84,7 +84,7 @@ for e in $(events); do n=$((n+1)); has "readme names event: $e" "$ST" "\`$e\`"; 
 [ "$n" -ge 4 ] && pass "hooks.json yielded $n events" || fail "hooks.json yielded events" "got $n"
 for h in $(hooksh); do has "readme names hook: $h" "$R" "$h"; has "claude names hook: $h" "$C" "$h"; done
 for e in $(grep -o '`[A-Z][A-Za-z]*`' "$D/README.md" | tr -d '`' | sort -u | grep -E '^(PreToolUse|PostToolUse|SessionStart|SessionEnd|SubagentStart|SubagentStop|Stop|UserPromptSubmit|Notification|PreCompact|PermissionRequest)$'); do
-  if events | grep -qx "$e"; then pass "readme event is registered: $e"; else fail "readme event is registered: $e"; fi
+  if grep -qx "$e" <<< "$(events)"; then pass "readme event is registered: $e"; else fail "readme event is registered: $e"; fi
 done
 
 has "readme: enforcement only in an open wave" "$R" 'open wave'
@@ -96,7 +96,7 @@ has "readme: git fetch is allowed" "$R" 'git fetch'
 has "readme: the guard's claim is the list it is tested on" "$R" 'tests/fixtures/guard-denied.tsv'
 lacks "readme: no claim that a whole family cannot get past the guard" "$R" 'get past it'
 has "readme: says which agents the stop gate leaves alone" "$R" 'lists no file'
-if printf "%s" "The guard is a sandbox." | sed "s/not a sandbox//Ig" | grep -Eiq sandbox; then pass "sandbox scan catches a planted violation"; else fail "sandbox scan catches a planted violation"; fi
+if grep -Eiq sandbox <<< "$(printf "%s" "The guard is a sandbox." | sed "s/not a sandbox//Ig")"; then pass "sandbox scan catches a planted violation"; else fail "sandbox scan catches a planted violation"; fi
 
 for d in "$D"/skills/*/; do s=$(basename "$d"); has "readme names skill: $s" "$R" "\`$s\`"; done
 named=$( { awk -F'|' '/^\| *(Extract|Design|Cut|Swarm|Verify|Reflect) *\|/{print $3}' "$D/README.md"
@@ -113,7 +113,7 @@ has "readme: not a strict upgrade" "$R" 'not a strict upgrade'
 has "readme: tells the reader when to use superpowers" "$R" 'Use superpowers'
 lacks_re "readme: superpowers not disparaged (A)" "$R" 'superpowers[^.]*(inferior|worse|outdated|legacy|slower|heavier|obsolete|bloated)'
 lacks_re "readme: superpowers not disparaged (B)" "$R" '(inferior|worse|outdated|legacy|slower|heavier|obsolete|bloated)[^.]*superpowers'
-if printf '%s' 'superpowers is slower than hordev.' | grep -Eiq 'superpowers[^.]*(slower)'; then pass "disparage scan catches a planted violation"; else fail "disparage scan"; fi
+if grep -Eiq 'superpowers[^.]*(slower)' <<< 'superpowers is slower than hordev.'; then pass "disparage scan catches a planted violation"; else fail "disparage scan"; fi
 
 REL=$(section CLAUDE.md '## Releasing')
 has "claude: Releasing needs a major version" "$REL" 'major version'
@@ -131,10 +131,10 @@ lacks "contributing: no 'no automated prose test'" "$T" 'no automated prose test
   && pass "contributing's paths exist" || fail "contributing's paths exist"
 
 first=$(grep -m1 '^## ' "$D/CHANGELOG.md"); second=$(grep '^## ' "$D/CHANGELOG.md" | sed -n 2p)
-printf '%s' "$first" | grep -Eq '^## 1\.0\.0 — [0-9]{4}-[0-9]{2}-[0-9]{2}$' && pass "changelog: first heading is 1.0.0 with a date" || fail "changelog: first heading is 1.0.0 with a date" "$first"
+grep -Eq '^## 1\.0\.0 — [0-9]{4}-[0-9]{2}-[0-9]{2}$' <<< "$first" && pass "changelog: first heading is 1.0.0 with a date" || fail "changelog: first heading is 1.0.0 with a date" "$first"
 [ "$(grep -c '^## 1\.0\.0' "$D/CHANGELOG.md")" = 1 ] && pass "changelog: one 1.0.0 heading" || fail "changelog: one 1.0.0 heading"
 [ "$(grep -Ec '^## 0\.(9\.0|8\.6)' "$D/CHANGELOG.md")" = 0 ] && pass "changelog: 0.9.0 and 0.8.6 headings gone" || fail "changelog: 0.9.0 and 0.8.6 headings gone"
-printf '%s' "$second" | grep -q '^## 0\.8\.5' && pass "changelog: 0.8.5 follows 1.0.0" || fail "changelog: 0.8.5 follows 1.0.0" "$second"
+grep -q '^## 0\.8\.5' <<< "$second" && pass "changelog: 0.8.5 follows 1.0.0" || fail "changelog: 0.8.5 follows 1.0.0" "$second"
 E=$(awk '/^## /{n++} n==1' "$D/CHANGELOG.md" | tr '\n' ' ' | tr -s ' \t')
 has "changelog entry credits @DTrejo" "$E" '@DTrejo'
 has "changelog entry names PR #11" "$E" '#11'

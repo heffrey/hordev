@@ -223,7 +223,7 @@ if [ -n "$now" ] && [ "$now" != "$(cat "$COUNTED" 2>/dev/null)" ]; then
     nprojects=$(printf '%s\n' "$tally" | awk '$1 == "PROJECTS" { print $2 }')
     if [ "${nlogs:-0}" -ge "$RUNS" ] && [ "${nprojects:-0}" -ge "$PROJECTS" ] &&
        [ -z "$recurring" ] &&
-       ! printf '%s\n' "$tally" | grep -qE '^(unclassified|unparseable) '; then
+       ! grep -qE '^(unclassified|unparseable) ' <<< "$tally"; then
       state="converging"
     fi
   fi

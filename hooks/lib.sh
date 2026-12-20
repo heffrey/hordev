@@ -382,8 +382,8 @@ PATTERN_AWK='
 # stdin, one per line. Exit 0 when one covers the path.
 path_matches_surfaces() {
   awk -v target="$1" "$PATTERN_AWK"'
-    $0 == "" { next }
-    $0 == target || target ~ to_re($0) { found = 1; exit }
+    found || $0 == "" { next }   # read on: the writer fails if this one stops early
+    $0 == target || target ~ to_re($0) { found = 1 }
     END { exit !found }
   '
 }

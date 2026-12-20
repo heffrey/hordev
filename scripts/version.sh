@@ -41,7 +41,7 @@ read_site() {
   Pattern: $pat
   The file was probably reworded. Fix the pattern in scripts/version.sh --
   do not delete the site, or the next bump silently skips this file."
-  grep -E "$pat" "$file" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1
+  grep -E "$pat" "$file" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | sed -n 1p
 }
 
 if [ $# -eq 0 ]; then
@@ -62,7 +62,7 @@ fi
 # Bump mode.
 new="$1"
 [ $# -eq 1 ] || fail "takes one version, got $#"
-printf '%s' "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$new" \
   || fail "'$new' is not a semver x.y.z"
 
 for site in "${SITES[@]}"; do

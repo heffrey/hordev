@@ -56,7 +56,11 @@ case "$transcript" in '~/'*) transcript=$HOME/${transcript#??} ;; esac
 
 # lists_files <prompt, or - for stdin>: whether its OUTPUT block has bullets, even
 # ones the wave gate would refuse.
-lists_files() { dispatch_surfaces "${roots%%$'\n'*}" "$1" | grep -qE $'^(path\t|bad\t[1-9])'; }
+lists_files() {
+  local found
+  found=$(dispatch_surfaces "${roots%%$'\n'*}" "$1")
+  grep -qE $'^(path\t|bad\t[1-9])' <<< "$found"
+}
 
 # asked_for: "files" when the first message of the transcript, or the saved prompt
 # it points at, lists files under OUTPUT; "answer" when it does not; nothing when

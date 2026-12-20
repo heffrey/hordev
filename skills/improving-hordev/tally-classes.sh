@@ -66,7 +66,7 @@ printf '%s' "$pairs" | grep . | awk -F'\t' '
   | while IFS="$(printf '\t')" read -r class entries nlogs; do
       if [ "$class" = other ]; then
         bar="not a class; three alike earn one"
-      elif ! printf '%s\n' "$vocabulary" | grep -qxF "$class"; then
+      elif ! grep -qxF "$class" <<< "$vocabulary"; then
         bar="unknown class, not in the vocabulary"
       elif [ "$entries" -ge 3 ]; then
         bar="recurring: rewrite"
