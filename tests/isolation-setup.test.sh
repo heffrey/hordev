@@ -55,6 +55,9 @@ for at in . apps/web; do
   same "from $at: cut from the remote's default branch" "$(tip "$LAST" HEAD)" "$(tip "$D/a" origin/trunk)"
   same "from $at: tracks nothing, so a push cannot land on the base" "$(upstream "$LAST")" none
   same "from $at: the user's checkout stays on their branch" "$(branch "$D/a")" mine
+  same "from $at: their git status does not show the worktree" "$(git -C "$D/a" status --porcelain)" ""
+  git -C "$D/a" add . 2>/dev/null
+  same "from $at: nor does their next git add take it in" "$(git -C "$D/a" ls-files -s | grep -c '^160000')" 0
   git -C "$D/a" worktree remove "$LAST"; git -C "$D/a" branch -q -D "$(git -C "$D/a" branch --list 'horde/run-*' --format='%(refname:short)')"
 done
 
@@ -69,6 +72,10 @@ same "a base only the remote has: no local branch of that name appears" "$(git -
 clone c
 setup 1 "$D/c" USER_BASE=mine
 same "a local base: cut from it" "$(tip "$LAST" HEAD)" "$(tip "$D/c" mine)"
+
+printf '.claude/worktrees/\n' > "$D/c/.gitignore"; rm "$D/c/.claude/worktrees/.gitignore"
+setup 1 "$D/c" USER_BASE=mine
+if [ -d "$LAST" ] && [ ! -e "$D/c/.claude/worktrees/.gitignore" ]; then pass "a project that ignores its worktrees gets no second ignore file"; else fail "a project that ignores its worktrees gets no second ignore file" "$LAST"; fi
 
 git init -q -b main "$D/solo"; git -C "$D/solo" commit -q --allow-empty -m one
 setup 1 "$D/solo"
@@ -138,6 +145,18 @@ setup 3 "$D/solo" WORKTREE_PATH="$P" TASK_ID=T1
 assert_contains "checkpoint of a worktree that is gone: says so" "$(cat "$D/err")" "No such file"
 same "and the user's checkout has no new commit" "$(tip "$D/solo" HEAD)" "$before"
 same "nor a staged file" "$(git -C "$D/solo" status --porcelain -- unfinished.txt)" "?? unfinished.txt"
+
+# A removal that fails part way can leave the folder without its .git. Git then takes the
+# checkout around it for the repository, and the user's staged work went into the commit.
+H="$D/solo/.claude/worktrees/half"
+git -C "$D/solo" worktree add -q "$H" -b half; rm "$H/.git"; echo left > "$H/left.txt"
+git -C "$D/solo" add unfinished.txt
+setup 3 "$D/solo" WORKTREE_PATH="$H" TASK_ID=T1
+[ "$ST" -ne 0 ] && pass "checkpoint of a half-removed worktree: stops" || fail "checkpoint of a half-removed worktree: stops" "exit 0"
+assert_contains "and says what is missing" "$(cat "$D/err")" ".git"
+assert_not_contains "and shows no commit as the one that holds the work" "$OUT" "$(git -C "$D/solo" rev-parse --short HEAD)"
+same "the user's checkout has no new commit" "$(tip "$D/solo" HEAD)" "$before"
+same "and their staged file is still only staged" "$(git -C "$D/solo" status --porcelain -- unfinished.txt)" "A  unfinished.txt"
 
 rm -rf "$D"
 finish

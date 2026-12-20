@@ -57,6 +57,8 @@ else
   HORDE_ROOT="$TOP/.claude/worktrees/horde-$RUN"
   git worktree add --no-track -b "horde/run-$RUN" "$HORDE_ROOT" "$BASE" &&
     echo "base: $BASE"   # say so if it is not the one the work belongs on
+  # Or the user's next "git add ." commits the worktree.
+  git check-ignore -q "$HORDE_ROOT" || echo '*' > "$TOP/.claude/worktrees/.gitignore"
 fi
 cd "$HORDE_ROOT" && git rev-parse --show-toplevel   # prints the horde's worktree
 ```
@@ -76,9 +78,9 @@ has none of the main checkout's untracked files. Before dispatching:
   where every typecheck fails.
 - Install the repo's git hooks if they live outside `.git/hooks`.
 
-An agent that finds a missing env file or generated client mid-task stalls or
-works around it. Missing env files stalled screenshots for half an hour twice,
-and a silenced generator failed the typecheck in four fresh worktrees.
+An agent that finds one missing mid-task stalls or works around it. Env files cost
+half an hour twice, and a silenced generator failed the typecheck in four fresh
+worktrees.
 
 ## Per-Agent Isolation: When and How
 
@@ -139,21 +141,20 @@ Ownership does not prevent these:
 ## Cleanup Policy
 
 **Before the horde is removed**, every worktree must be safe to delete: work
-committed to its branch, nothing uncommitted, no running servers or open files.
-`git worktree list` names them all. If one holds uncommitted work, the
-orchestrator — never an agent — checkpoints it:
+committed to its branch, no running servers or open files. `git worktree list`
+names them all. If one holds uncommitted work, the orchestrator, never an agent,
+checkpoints it:
 
 ```bash
-cd "${WORKTREE_PATH:?}" && git add . && git commit -m "Horde checkpoint: $TASK_ID"
-git status --short    # prints nothing once the tree is clean
-git log --oneline -1  # the commit that holds the work
+cd "${WORKTREE_PATH:?}" && ls -d .git && git add . && git commit -m "Horde checkpoint: $TASK_ID"
 ```
 
 Tear down after `horde-qa` passes, from the user's checkout. Git refuses to remove
 a worktree that holds uncommitted work, but deletes whatever is ignored inside it:
 the agents' worktrees, and in some projects `.hordev/`, so copy that out first.
 The agents' go before the horde's, and a refusal stops the chain: checkpoint that
-one, then run the lines that are left.
+one, then run the lines that are left. If it has no `.git`, its removal stopped half
+way and nothing in it is unsaved: delete it and run `git worktree prune`.
 
 ```bash
 git worktree remove "$AGENT_WORKTREE_1" &&   # one line per agent's worktree, if any
