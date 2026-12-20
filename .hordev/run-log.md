@@ -219,3 +219,30 @@ COST: one-off
 CLASS: green-but-broken
 RULE: A checker that calls another tool fails when that tool fails.
 ---
+
+EVENT: The Stop hook recounted failures across every indexed run log after every
+turn, in every project: 0.9 s a turn with 25 logs on disk, in 0.8.5. A 1.0 change
+that asks git about each log made it slower, and all 83 of its tests passed.
+Found by timing it against a copy of a real index.
+SKILL: writing-tdds
+COST: systemic (2 times)
+CLASS: green-but-broken
+RULE: Every hook gets a time limit unit, on input the size real sessions send.
+---
+
+EVENT: The README's stage diagram showed Design on haiku, above a table that said
+sonnet. The release that moved the stage updated the table and the skills. No
+test can read a bitmap.
+SKILL: horde-qa
+COST: one-off
+CLASS: duplicate-rule
+RULE: A picture that repeats a table is drawn as text a test can compare.
+---
+
+EVENT: A test took its expected counts from this repository's own run log, which
+grows by design. Eight correct new entries broke it.
+SKILL: writing-tdds
+COST: one-off
+CLASS: tdd-defect
+RULE: A fixture is a copy, never a file the project keeps writing to.
+---

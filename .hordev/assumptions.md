@@ -24,7 +24,7 @@ Status: open
 
 ## HV-003: The guard is a guardrail, not a sandbox
 
-Decided: It reads Bash commands for git that writes, and checks the editing tools against OUTPUT. It does not catch files written through Bash, git called from a script, or an alias.
+Decided: It reads Bash commands for git that writes, and checks the editing tools against OUTPUT. It does not catch files written through Bash, git called from a script, an alias, or an agent writing a file that another agent in the same wave owns: the payload does not say which prompt an agent was given.
 Rationale: The failures on record are agents running git directly and editing files they did not own; a full shell parser in awk costs more than it catches.
 Rejected: Denying Bash redirection, or parsing every construct.
 Blast radius: Medium — one missed write surfaces at reconcile, in `git status`.
@@ -129,6 +129,16 @@ Rationale: on macOS the check called a ledger clean after reading half of one ar
 Rejected: exit 1, which means an ID is missing and would send someone looking for it.
 Blast radius: Tiny — callers that test for zero see no difference.
 Falsified by: a run held up by a file that has nothing to do with it.
+Status: open
+---
+
+## HV-014: The Stop hook counts failures only when something it counts has changed
+
+Decided: `reflect.sh` keeps a checksum of the index, the limits, the `dormant` marker and every readable indexed log in `~/.claude/hordev/counted`, and recounts only when it differs. `counted` is a cache, not one of the promised files.
+Rationale: The hook runs after every turn in every project. Counting 25 logs took 0.9 s a turn, and 1.0's git call per log made it slower.
+Rejected: Comparing modification times (a copied or restored log keeps an old one); counting only in projects that have a `.hordev/` (the marker would then be out of date when the next run starts).
+Blast radius: Small. Deleting the file costs one count.
+Falsified by: A class that started recurring again in an indexed log while the hook stayed dormant, with the log's text changed since the last count.
 Status: open
 ---
 
