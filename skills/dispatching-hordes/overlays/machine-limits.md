@@ -38,6 +38,8 @@ cost 50 minutes; an unbounded `git push` cost 17 minutes):
 - Commands that might read stdin get `< /dev/null`.
 - Background commands get a check at a stated time, not "when it finishes".
 - A call with no output after twice its normal duration is stuck: kill it and
-  retry once with a bound.
+  retry once with a bound. Kill it by process id. A `pkill -f` pattern matches
+  every command line on the machine that holds the words, such as a session whose
+  prompt names the same file.
 - In zsh, brace variables before a colon (`${b}:`); `$b:r` and `$b:t` act as
   history modifiers and silently mangle refspecs like `$b:refs/...`.
