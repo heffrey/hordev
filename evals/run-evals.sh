@@ -1,99 +1,283 @@
 #!/usr/bin/env bash
 # Behavioral evaluation runner for hordev skills.
 #
-#   evals/run-evals.sh --dry-run      validate scenarios and skill refs offline (runs in CI)
-#   evals/run-evals.sh [id-filter]    run scenarios against fresh `claude -p` sessions
+# Why: a skill is only tested by what a fresh model does with it. Each skill has
+# a scenario file, and every MUST_MATCH and MUST_NOT_MATCH is checked on its own,
+# so a reply that gets one required point and misses another fails. --skills runs
+# the same scenarios against another skill tree, to compare two versions.
 #
-# Depends on bash (3.2+) and POSIX tools only (awk, grep, sed).
+#   evals/run-evals.sh --dry-run                        validate scenarios offline
+#   evals/run-evals.sh [--skills <dir>] [--jobs <n>] [filter]
+#
+# A filter keeps the scenarios whose ID contains it, or whose skill is named by it.
+#
+# Depends on bash (3.2+) and POSIX tools only.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SCENARIOS="${HORDEV_EVAL_SCENARIOS:-$REPO/evals/scenarios.md}"
-
+SCEN_DIR="${HORDEV_EVAL_SCENARIOS:-$REPO/evals/scenarios}"
+SKILL_ROOT="$REPO/skills"
+JOBS=4
 DRY_RUN=0
 FILTER=""
-for arg in "$@"; do
-  case "$arg" in
+
+usage() {
+  echo "usage: run-evals.sh [--dry-run] [--skills <dir>] [--jobs <n>] [filter]" >&2
+  exit 2
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
     --dry-run) DRY_RUN=1 ;;
-    *) FILTER="$arg" ;;
+    --skills) [ $# -ge 2 ] || usage; SKILL_ROOT="$2"; shift ;;
+    --jobs) [ $# -ge 2 ] || usage; JOBS="$2"; shift ;;
+    -*) usage ;;
+    *) FILTER="$1" ;;
   esac
+  shift
 done
 
-[ -r "$SCENARIOS" ] || { echo "run-evals.sh: cannot read $SCENARIOS" >&2; exit 2; }
+case "$JOBS" in ''|*[!0-9]*) usage ;; esac
+[ "$JOBS" -ge 1 ] || usage
+[ -d "$SKILL_ROOT" ] || { echo "run-evals.sh: no skill tree at $SKILL_ROOT" >&2; exit 2; }
+SKILL_ROOT="$(cd "$SKILL_ROOT" && pwd)"
+[ -d "$SCEN_DIR" ] || { echo "run-evals.sh: no scenario directory at $SCEN_DIR" >&2; exit 2; }
 
 if [ "$DRY_RUN" -eq 0 ] && ! command -v claude >/dev/null 2>&1; then
   echo "run-evals.sh: 'claude' CLI not found on PATH. Use --dry-run offline." >&2
   exit 2
 fi
 
-# Emit tab-separated rows: ID, SKILL, MODEL, PROMPT, MUST_MATCH, MUST_NOT_MATCH.
-parse_scenarios() {
-  awk '
-    function flush() {
-      if (id == "") return
-      printf "%s\t%s\t%s\t%s\t%s\t%s\n", id, skill, model, prompt, must, must_not
-      id = skill = model = prompt = must = must_not = ""
-    }
-    /^---[[:space:]]*$/ { flush(); next }
-    /^ID:[[:space:]]*/ { id = substr($0, 4); sub(/^[[:space:]]+/, "", id); next }
-    /^SKILL:[[:space:]]*/ { skill = substr($0, 7); sub(/^[[:space:]]+/, "", skill); next }
-    /^MODEL:[[:space:]]*/ { model = substr($0, 7); sub(/^[[:space:]]+/, "", model); next }
-    /^PROMPT:[[:space:]]*/ { prompt = substr($0, 8); sub(/^[[:space:]]+/, "", prompt); next }
-    /^MUST_MATCH:[[:space:]]*/ { must = substr($0, 12); sub(/^[[:space:]]+/, "", must); next }
-    /^MUST_NOT_MATCH:[[:space:]]*/ { must_not = substr($0, 16); sub(/^[[:space:]]+/, "", must_not); next }
-    END { flush() }
-  ' "$SCENARIOS"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/hordev-evals.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+# trim <text>: sets T to the text without leading or trailing whitespace.
+trim() {
+  T="$1"
+  T="${T#"${T%%[![:space:]]*}"}"
+  T="${T%"${T##*[![:space:]]}"}"
 }
 
-rows=$(parse_scenarios)
-if [ -z "$rows" ]; then
-  echo "run-evals.sh: no scenarios found in $SCENARIOS" >&2
+# Scenario fields live in arrays indexed by scenario. Patterns and overlay paths
+# live in flat arrays that record which scenario they belong to.
+n=0; nmu=0; nno=0; nwi=0
+for f in "$SCEN_DIR"/*.md; do
+  [ -f "$f" ] || continue
+  seen=0; open=0; cur=-1
+  while IFS= read -r line || [ -n "$line" ]; do
+    trim "$line"; t=$T
+    if [ "$seen" -eq 0 ]; then
+      # Text before the first "---" is a comment for readers.
+      [ "$t" = "---" ] && seen=1
+      continue
+    fi
+    case "$t" in
+      ---) open=0; continue ;;
+      ID:*) if [ "$open" -eq 1 ] && [ -n "${SC_ID[$cur]}" ]; then open=0; fi ;;
+      SKILL:*|MODEL:*|PROMPT:*|WITH:*|MUST_MATCH:*|MUST_NOT_MATCH:*) ;;
+      *) continue ;;
+    esac
+    if [ "$open" -eq 0 ]; then
+      cur=$n; n=$((n + 1)); open=1
+      SC_ID[$cur]=""; SC_FILE[$cur]="${f##*/}"
+      SC_SKILL[$cur]=""; SC_MODEL[$cur]=""; SC_PROMPT[$cur]=""
+    fi
+    trim "${t#*:}"; val=$T
+    case "$t" in
+      ID:*) SC_ID[$cur]=$val ;;
+      SKILL:*) SC_SKILL[$cur]=$val ;;
+      MODEL:*) SC_MODEL[$cur]=$val ;;
+      PROMPT:*) SC_PROMPT[$cur]=$val ;;
+      WITH:*) WI_SC[$nwi]=$cur; WI_PATH[$nwi]=$val; nwi=$((nwi + 1)) ;;
+      MUST_MATCH:*) MU_SC[$nmu]=$cur; MU_PAT[$nmu]=$val; nmu=$((nmu + 1)) ;;
+      MUST_NOT_MATCH:*) NO_SC[$nno]=$cur; NO_PAT[$nno]=$val; nno=$((nno + 1)) ;;
+    esac
+  done < "$f"
+done
+
+if [ "$n" -eq 0 ]; then
+  echo "run-evals.sh: no scenarios found in $SCEN_DIR" >&2
   exit 1
 fi
 
+# pattern_ok <ere>: false when grep -E rejects the pattern (exit status 2).
+pattern_ok() {
+  grep -E -e "$1" </dev/null >/dev/null 2>&1
+  [ $? -ne 2 ]
+}
+
+# problem <index> <text>: records why a scenario cannot run.
+problem() {
+  if [ -n "${RS[$1]}" ]; then RS[$1]="${RS[$1]}; $2"; else RS[$1]=$2; fi
+}
+
+RS=()
+i=0
+while [ "$i" -lt "$n" ]; do RS[$i]=""; i=$((i + 1)); done
+
+# Validate every scenario, whether or not the id filter selects it.
+i=0
+while [ "$i" -lt "$n" ]; do
+  [ -n "${SC_ID[$i]}" ] || problem "$i" "no ID"
+  [ -n "${SC_SKILL[$i]}" ] || problem "$i" "no SKILL"
+  [ -n "${SC_MODEL[$i]}" ] || problem "$i" "no MODEL"
+  [ -n "${SC_PROMPT[$i]}" ] || problem "$i" "no PROMPT"
+  if [ -n "${SC_SKILL[$i]}" ] && [ ! -r "$SKILL_ROOT/${SC_SKILL[$i]}/SKILL.md" ]; then
+    problem "$i" "missing skill ${SC_SKILL[$i]}"
+  fi
+  c=0; k=0
+  while [ "$k" -lt "$nmu" ]; do
+    if [ "${MU_SC[$k]}" -eq "$i" ]; then
+      c=$((c + 1))
+      if [ -z "${MU_PAT[$k]}" ]; then
+        problem "$i" "empty MUST_MATCH"
+      elif ! pattern_ok "${MU_PAT[$k]}"; then
+        problem "$i" "bad pattern ${MU_PAT[$k]}"
+      fi
+    fi
+    k=$((k + 1))
+  done
+  [ "$c" -gt 0 ] || problem "$i" "no MUST_MATCH"
+  k=0
+  while [ "$k" -lt "$nno" ]; do
+    if [ "${NO_SC[$k]}" -eq "$i" ]; then
+      if [ -z "${NO_PAT[$k]}" ]; then
+        problem "$i" "empty MUST_NOT_MATCH"
+      elif ! pattern_ok "${NO_PAT[$k]}"; then
+        problem "$i" "bad pattern ${NO_PAT[$k]}"
+      fi
+    fi
+    k=$((k + 1))
+  done
+  i=$((i + 1))
+done
+
+# An ID used twice is a failure in both files.
+i=0
+while [ "$i" -lt "$n" ]; do
+  j=$((i + 1))
+  while [ "$j" -lt "$n" ]; do
+    if [ -n "${SC_ID[$i]}" ] && [ "${SC_ID[$i]}" = "${SC_ID[$j]}" ]; then
+      problem "$i" "ID also in ${SC_FILE[$j]}"
+      problem "$j" "ID also in ${SC_FILE[$i]}"
+    fi
+    j=$((j + 1))
+  done
+  i=$((i + 1))
+done
+
 pass=0
 fail=0
-while IFS="$(printf '\t')" read -r id skill model prompt must must_not; do
-  [ -n "$id" ] || continue
-  case "$id" in *"$FILTER"*) ;; *) continue ;; esac
-
-  skill_file="$REPO/skills/$skill/SKILL.md"
-  if [ ! -r "$skill_file" ]; then
-    printf '  FAIL  %s (missing skill %s)\n' "$id" "$skill_file"
+matched=0
+Q=(); q=0
+i=0
+while [ "$i" -lt "$n" ]; do
+  if [ -n "${RS[$i]}" ]; then
+    printf '  FAIL  %s (%s: %s)\n' "${SC_ID[$i]:-?}" "${SC_FILE[$i]}" "${RS[$i]}"
     fail=$((fail + 1))
-    continue
   fi
-  if [ -z "$model" ] || [ -z "$prompt" ] || [ -z "$must" ]; then
-    printf '  FAIL  %s (incomplete scenario fields)\n' "$id"
-    fail=$((fail + 1))
-    continue
+  case "${SC_ID[$i]}" in *"$FILTER"*) hit=1 ;; *) hit=0 ;; esac
+  [ "${SC_SKILL[$i]}" = "$FILTER" ] && hit=1
+  if [ "$hit" -eq 1 ]; then
+    matched=$((matched + 1))
+    if [ -z "${RS[$i]}" ]; then Q[$q]=$i; q=$((q + 1)); fi
   fi
+  i=$((i + 1))
+done
 
+if [ "$matched" -eq 0 ]; then
+  echo "run-evals.sh: no scenario matches '$FILTER'" >&2
+  exit 1
+fi
+
+# run_one <index>: prints one scenario's report. Returns 0 when it passes.
+run_one() {
+  local i=$1 id skill model prompt skill_dir body full reply err k pat detail="" bad=0
+  id=${SC_ID[$i]}; skill=${SC_SKILL[$i]}; model=${SC_MODEL[$i]}; prompt=${SC_PROMPT[$i]}
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '  ok    %s (%s on %s)\n' "$id" "$skill" "$model"
-    pass=$((pass + 1))
-    continue
+    return 0
   fi
 
-  full_prompt=$(printf 'Follow this skill strictly.\n\n%s\n\n---\nScenario:\n%s\n' "$(cat "$skill_file")" "$prompt")
-  out=$(printf '%s' "$full_prompt" | claude -p --model "$model" --no-session-persistence 2>&1 || true)
+  skill_dir="$SKILL_ROOT/$skill"
+  body="Follow this skill strictly."$'\n\n'"$(cat "$skill_dir/SKILL.md")"$'\n\n'
+  k=0
+  while [ "$k" -lt "$nwi" ]; do
+    if [ "${WI_SC[$k]}" -eq "$i" ] && [ -r "$skill_dir/${WI_PATH[$k]}" ]; then
+      body="$body$(cat "$skill_dir/${WI_PATH[$k]}")"$'\n\n'
+    fi
+    k=$((k + 1))
+  done
+  full="$body---"$'\n'"Scenario:"$'\n'"$prompt"$'\n'
 
-  ok=1
-  if ! printf '%s' "$out" | grep -qiE "$must"; then
-    printf '  FAIL  %s (missing expected match: %s)\n' "$id" "$must"
-    ok=0
+  err="$TMP/$i.err"
+  reply=$( unset CLAUDECODE; printf '%s' "$full" | claude -p --model "$model" --safe-mode --tools "" --no-session-persistence 2>"$err" ) || true
+
+  if [ -z "$(printf '%s' "$reply" | tr -d ' \t\n\r')" ]; then
+    printf '  FAIL  %s (%s on %s)\n        no reply\n' "$id" "$skill" "$model"
+    if [ -s "$err" ]; then sed -n '1,3p' "$err" | sed 's/^/        stderr: /'; fi
+    return 1
   fi
-  if [ -n "$must_not" ] && printf '%s' "$out" | grep -qiE "$must_not"; then
-    printf '  FAIL  %s (matched forbidden pattern: %s)\n' "$id" "$must_not"
-    ok=0
-  fi
-  if [ "$ok" -eq 1 ]; then
+
+  k=0
+  while [ "$k" -lt "$nmu" ]; do
+    if [ "${MU_SC[$k]}" -eq "$i" ]; then
+      pat=${MU_PAT[$k]}
+      if ! grep -qiE -e "$pat" <<<"$reply"; then
+        detail="$detail        missing expected match: $pat"$'\n'
+        bad=1
+      fi
+    fi
+    k=$((k + 1))
+  done
+  k=0
+  while [ "$k" -lt "$nno" ]; do
+    if [ "${NO_SC[$k]}" -eq "$i" ]; then
+      pat=${NO_PAT[$k]}
+      if grep -qiE -e "$pat" <<<"$reply"; then
+        detail="$detail        matched forbidden pattern: $pat"$'\n'
+        bad=1
+      fi
+    fi
+    k=$((k + 1))
+  done
+
+  if [ "$bad" -eq 0 ]; then
     printf '  ok    %s (%s on %s)\n' "$id" "$skill" "$model"
-    pass=$((pass + 1))
-  else
-    fail=$((fail + 1))
+    return 0
   fi
-done <<< "$rows"
+  printf '  FAIL  %s (%s on %s)\n%s' "$id" "$skill" "$model" "$detail"
+  printf '%s\n' "$reply" | sed -n '1,20p' | sed 's/^/        | /'
+  return 1
+}
+
+# Run in batches of JOBS. Each job writes its report to a file; reports are
+# printed in scenario order once their batch has finished.
+pos=0
+while [ "$pos" -lt "$q" ]; do
+  end=$((pos + JOBS))
+  if [ "$end" -gt "$q" ]; then end=$q; fi
+  k=$pos
+  while [ "$k" -lt "$end" ]; do
+    i=${Q[$k]}
+    ( run_one "$i"; echo $? > "$TMP/$i.rc" ) > "$TMP/$i.out" 2>&1 &
+    k=$((k + 1))
+  done
+  wait
+  k=$pos
+  while [ "$k" -lt "$end" ]; do
+    i=${Q[$k]}
+    cat "$TMP/$i.out"
+    if [ "$(cat "$TMP/$i.rc" 2>/dev/null)" = "0" ]; then
+      pass=$((pass + 1))
+    else
+      fail=$((fail + 1))
+    fi
+    k=$((k + 1))
+  done
+  pos=$end
+done
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
-[ "$fail" -eq 0 ]
+if [ "$fail" -eq 0 ]; then exit 0; fi
+exit 1

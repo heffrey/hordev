@@ -5,8 +5,10 @@ set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 
 MAX_LINES=200
+MAX_WORDS=1600
 
-# 1. Every SKILL.md obeys frontmatter, trigger wording, and <= 200 line budget.
+# 1. Every SKILL.md obeys frontmatter, trigger wording, and its size budget. A
+#    line cap alone is met by writing longer lines, so words are capped too.
 for f in "$REPO"/skills/*/SKILL.md; do
   dir=$(basename "$(dirname "$f")")
   lines=$(wc -l < "$f" | tr -d ' ')
@@ -14,6 +16,12 @@ for f in "$REPO"/skills/*/SKILL.md; do
     pass "$dir: line count ($lines <= $MAX_LINES)"
   else
     fail "$dir: line count ($lines > $MAX_LINES)"
+  fi
+  words=$(wc -w < "$f" | tr -d ' ')
+  if [ "$words" -le "$MAX_WORDS" ]; then
+    pass "$dir: word count ($words <= $MAX_WORDS)"
+  else
+    fail "$dir: word count ($words > $MAX_WORDS)"
   fi
 
   name=$(awk 'NR==1 && $0=="---" { in_fm=1; next } in_fm && $0=="---" { exit } in_fm && /^name:/ { sub(/^name:[[:space:]]*/, ""); print; exit }' "$f")
@@ -93,7 +101,35 @@ assert_contains "improving-hordev routes mechanical rules to hooks" "$improve" '
 race=$(cat "$REPO/skills/racing-prototypes/SKILL.md")
 assert_not_contains "racing-prototypes has no stale loser-deletion battle cry" "$race" 'Every loser gets deleted'
 
-# 5. Hooks JSON validity, executable bits, and bash syntax check.
+# 5. Every rule in skill-anchors.txt is still in the skill that owns it.
+owner=""
+text=""
+while IFS= read -r row; do
+  case "$row" in '' | '#'*) continue ;; esac
+  skill=${row%% | *}
+  phrase=${row#* | }
+  if [ "$skill" != "$owner" ]; then
+    owner=$skill
+    case "$skill" in */*) file=$skill ;; *) file=$skill/SKILL.md ;; esac
+    text=$(tr -s '[:space:]' ' ' < "$REPO/skills/$file")
+  fi
+  case "$text" in
+    *"$phrase"*) pass "$skill: has \"$phrase\"" ;;
+    *) fail "$skill: lost \"$phrase\"" ;;
+  esac
+done < "$REPO/tests/skill-anchors.txt"
+
+# 6. Every skill has at least one behavioral scenario.
+for f in "$REPO"/skills/*/SKILL.md; do
+  dir=$(basename "$(dirname "$f")")
+  if grep -q '^ID:' "$REPO/evals/scenarios/$dir.md" 2>/dev/null; then
+    pass "$dir: has an eval scenario"
+  else
+    fail "$dir: no scenario in evals/scenarios/$dir.md"
+  fi
+done
+
+# 7. Hooks JSON validity, executable bits, and bash syntax check.
 assert_json "hooks/hooks.json is valid JSON" "$(cat "$REPO/hooks/hooks.json")"
 for h in "$REPO"/hooks/*.sh; do
   base=$(basename "$h")
@@ -109,7 +145,16 @@ for h in "$REPO"/hooks/*.sh; do
   fi
 done
 
-# 6. Eval harness dry-run validates all fixture scenarios cleanly.
+# The guard only ever sees the tools its matcher names.
+matcher=$(tr -d '\n' < "$REPO/hooks/hooks.json" | sed 's/.*"PreToolUse"[^"]*"matcher": *"\([^"]*\)".*/\1/')
+for tool in Bash EnterWorktree Edit Write NotebookEdit; do
+  case "|$matcher|" in
+    *"|$tool|"*) pass "PreToolUse matcher names $tool" ;;
+    *) fail "PreToolUse matcher names $tool" "matcher: $matcher" ;;
+  esac
+done
+
+# 8. The eval runner accepts every scenario file.
 eval_out=$(bash "$REPO/evals/run-evals.sh" --dry-run 2>&1)
 eval_rc=$?
 assert_status "evals/run-evals.sh --dry-run exits 0" "$eval_rc" 0
