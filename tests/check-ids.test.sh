@@ -61,6 +61,16 @@ assert_status "an ID beside a range is still a citation" "$status" 1
 assert_contains "and is named" "$out" "NS-007"
 rm "$H/dispatch/spec-writer.md"
 
+# BSD awk aborts when a slice of the line cuts a multibyte character in half,
+# and the rest of that file then goes unread. The arrow sits two bytes after an
+# ID; the phantom is further down.
+printf 'Only that value (A-017) \342\206\222 silent.\n\342\200\234A-019\342\200\235 too.\nPer A-777, no.\n' > "$H/specs/arrows.md"
+out=$(bash "$C" "$H" 2>&1); status=$?
+assert_status "a phantom below an ID beside a multibyte character still fails" "$status" 1
+assert_contains "and is named" "$out" "arrows.md:3: A-777"
+assert_not_contains "with no complaint from awk" "$out" "multibyte"
+rm "$H/specs/arrows.md"
+
 printf 'The ZZ-900 widget.\n' >> "$H/specs/noise.md"
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?
 assert_status "HORDEV_ID_IGNORE extends the ignore list" "$status" 0

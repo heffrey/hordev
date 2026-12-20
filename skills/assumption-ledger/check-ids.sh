@@ -37,7 +37,9 @@ files=$(find "$DIR" -type f -name '*.md' \
 # closing parenthesis inside command substitution.
 find_phantoms() {
   printf '%s\n' "$files" | while IFS= read -r f; do
-    awk -v file="$f" '
+    # Byte by byte: the slices below can cut a multibyte character in half, and
+    # BSD awk aborts on one in a UTF-8 locale, leaving the file half read.
+    LC_ALL=C awk -v file="$f" '
       {
         line = $0
         while (match(line, /[A-Z][A-Z0-9]*-[0-9][0-9][0-9]+/)) {
