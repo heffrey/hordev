@@ -198,3 +198,31 @@ commit	/usr/bin/time -o t.txt git commit -m x	a value option of time
 add	find . -name a -execdir git add {} \;	-execdir
 add	find . -exec grep -l x {} + -exec git add {} +	an -exec that ends in a plus sign
 push	cat <<'A' <<B⏎a⏎A⏎$(git push)⏎B	the second of two heredocs is not quoted
+commit	time { git commit -m x; }	time is a keyword, so a group may follow
+push	time -p git push	an option of time
+push	timeout 5m git push	a duration with a unit
+push	timeout $T git push	a duration held in a variable
+stash	timeout -k 5 "$T" git stash	the same after an option with a value
+push	coproc git push	coproc is a keyword
+add	find . -name '*.ts' -okdir git add {} ';'	find -okdir runs a command
+commit	git commit -m --dry-run	the words are the message
+commit	git commit -am --dry-run	the same in a group of options
+commit	git commit --message --short	the same after a long option
+commit	git commit -- --dry-run	a file of that name
+pull	git pull -n	for pull, -n means no diffstat
+fetch	git fetch -n origin main:main	for fetch, -n means no tags
+prune	git prune --expire now	no dry run
+worktree	git worktree prune -v	no dry run
+remote	git remote prune origin	no dry run
+notes	git notes prune	no dry run
+reflog	git reflog expire --all	no dry run
+reflog	git reflog drop --all	deletes every reflog
+lfs	git lfs pull	writes the files it fetches
+mergetool	git mergetool	writes the merged files
+fast-import	git fast-import < dump	always denied
+filter-repo	git filter-repo --path src	always denied
+maintenance	git maintenance run	always denied
+pack-refs	git pack-refs --all	always denied
+prune-packed	git prune-packed	always denied
+repack	git repack -ad	always denied
+subtree	git subtree pull --prefix=lib up main	always denied

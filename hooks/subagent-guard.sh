@@ -14,8 +14,8 @@
 # Known gaps (HV-003): a file that another agent in the same wave owns, because
 # the payload does not say which agent it is (HV-004); aliases; git that another
 # program starts, such as a script, make or gh; git held in a variable; a heredoc
-# or a pipe into a shell; files written through Bash. The guard does not follow
-# cd, so git that writes is refused in a scratch repository too.
+# or a pipe into a shell; env -S; files written through Bash. The guard does not
+# follow cd, so git that writes is refused in a scratch repository too.
 #
 # Depends on bash 3.2 and POSIX tools only.
 set -uo pipefail
@@ -95,16 +95,29 @@ git_writes() {
         if (index(SHORTVAL[b], substr(w, k, 1))) return (k == length(w)) ? 2 : 1
       return 1
     }
-    function skip_wrapper(f, i, b, n,   w) {
+    function skip_wrapper(f, i, b, n,   w, timed) {
       i++
       while (i <= n) {
         w = CW[f, i]
         if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
         if (w ~ /^-/) { i += opt_words(b, w); continue }
-        if ((b == "timeout" || b == "gtimeout") && w ~ /^[0-9.]+[smhd]?$/) { i++; continue }
+        if ((b == "timeout" || b == "gtimeout") && !timed++) { i++; continue }   # the duration, which may be $T
         break
       }
+      # time is a keyword, so { or ! may follow it.
+      while (b == "time" && i <= n && index(KW, " " CW[f, i] " ")) i++
       return i
+    }
+    # commit_dry: --dry-run or a status format, which implies it. After -m the same
+    # words are the message.
+    function commit_dry(f, j, n,   k, w) {
+      for (k = j + 1; k <= n; k++) {
+        w = CW[f, k]
+        if (w == "--") return 0
+        if (in_list(w, " --dry-run --short --porcelain --long ")) return 1
+        if (w ~ /^-/) k += opt_words("commit", w) - 1
+      }
+      return 0
     }
     # config_reads: one key, or a form that only reads.
     function config_reads(f, j, n,   k, w, pos, first) {
@@ -161,8 +174,11 @@ git_writes() {
       a2 = (j + 2 <= n) ? CW[f, j + 2] : ""
       cnt = n - j
       if (a1 == "--help" || (a1 == "-h" && cnt == 1)) return 0
-      if (in_list(s, " add mv push rm ") && dry_run(f, j, n, s == "push" ? "o" : "")) return 0
-      if (s == "commit" && any_arg(f, j, n, " --dry-run ")) return 0
+      if (in_list(s, " add mv prune push reflog rm ") && dry_run(f, j, n, s == "push" ? "o" : "")) return 0
+      if (a1 == "prune" && in_list(s, " notes remote worktree ") && dry_run(f, j, n, "")) return 0
+      if (in_list(s, " fetch pull ") && any_arg(f, j, n, " --dry-run ")) return 0   # -n means something else
+      if (s == "commit") return !commit_dry(f, j, n)
+      if (a1 ~ /^--show-current-patch/) return 0   # of am and rebase
       if (in_list(s, DENY)) return 1
       if (!in_list(s, COND)) return 0
       if (s == "stash") return !(a1 == "list" || a1 == "show")
@@ -188,9 +204,10 @@ git_writes() {
       }
       if (s == "apply") return !any_arg(f, j, n, " --check --stat --numstat --summary ")
       if (s == "clean") return !dry_run(f, j, n, "e")
-      if (s == "reflog") return a1 == "expire" || a1 == "delete"
+      if (s == "reflog") return in_list(a1, " delete drop expire write ")
+      if (s == "lfs") return in_list(a1, " checkout migrate prune pull push ") && !any_arg(f, j, n, " --dry-run ")
       if (s == "notes") return cnt > 0 && !(a1 == "list" || a1 == "show")
-      if (s == "bisect") return a1 != "log"
+      if (s == "bisect") return !in_list(a1, " log terms ")
       return 0
     }
     function end_command(f,   n) {
@@ -210,6 +227,7 @@ git_writes() {
       if (b == "git") {
         j = i + 1
         while (j <= n && CW[f, j] ~ /^-/) {
+          if (in_list(CW[f, j], " --help -h --version -v ")) return
           if (in_list(CW[f, j], " -C -c --git-dir --work-tree --namespace ")) j += 2
           else j++
         }
@@ -408,8 +426,8 @@ git_writes() {
     function reset_state(t) { sp = 0; push(t); HD_N = 0; HD_HOT = 0; HD_FROM = HLN; JOINED = 0 }
     BEGIN {
       KW = " { ! then do else elif if while until coproc "
-      DENY = " add am checkout checkout-index cherry-pick commit fast-import filter-branch filter-repo gc maintenance merge mv pack-refs prune prune-packed pull push read-tree rebase repack reset restore revert rm stage subtree switch update-index update-ref "
-      COND = " stash worktree branch tag remote config submodule apply clean reflog notes bisect fetch sparse-checkout symbolic-ref replace "
+      DENY = " add am checkout checkout-index cherry-pick commit fast-import filter-branch filter-repo gc maintenance merge mergetool mv pack-refs prune prune-packed pull push read-tree rebase repack reset restore revert rm stage subtree switch update-index update-ref "
+      COND = " stash worktree branch tag remote config submodule apply clean reflog notes bisect fetch sparse-checkout symbolic-ref replace lfs "
       WRAP = " sudo env command time nohup nice exec timeout gtimeout xargs "
       # The options of a wrapper that take a value: letters, then long names.
       SHORTVAL["sudo"] = "ughpCDRTUrt"
@@ -421,6 +439,8 @@ git_writes() {
       SHORTVAL["xargs"] = "IJRSnPLsdEa"
       LONGVAL["xargs"] = " --max-args --max-procs --max-chars --delimiter --arg-file "
       SHORTVAL["exec"] = "a"; SHORTVAL["time"] = "of"
+      SHORTVAL["commit"] = "mFCct"
+      LONGVAL["commit"] = " --message --file --reuse-message --reedit-message --fixup --squash --author --date --template --cleanup --trailer --pathspec-from-file "
       QN = 0; HLN = 0; found = 0
       reset_state("T")
     }

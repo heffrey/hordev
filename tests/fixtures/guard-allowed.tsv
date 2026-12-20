@@ -195,3 +195,26 @@ git config -z --list	a list
 git remote update	fetches
 git remote -v update --prune	fetches
 cat <<A <<'B'⏎a⏎A⏎$(git push)⏎B	the second of two heredocs is quoted
+git pull --dry-run	shows what would be fetched
+git fetch --dry-run origin main:main	a refspec, but a dry run
+git prune -n	a dry run
+git prune --dry-run -v	a dry run
+git worktree prune -n	a dry run
+git worktree prune --dry-run	a dry run
+git remote prune -n origin	a dry run
+git notes prune -n	a dry run
+git reflog expire --dry-run --all	a dry run
+git commit --short	a status format implies a dry run
+git commit --porcelain	the same
+git commit -m x --dry-run	a dry run after the message
+git --help commit	prints help
+git --version	prints the version
+git -h	prints help
+git rebase --show-current-patch	prints the patch that stopped it
+git am --show-current-patch=diff	the same for am
+git bisect terms	prints the words in use
+git lfs ls-files	lists files
+git lfs env	prints settings
+time { git status; }	a group after time, read-only
+timeout $T git status	a duration held in a variable, read-only
+timeout 5 ls	no git at all
