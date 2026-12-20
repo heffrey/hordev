@@ -14,7 +14,7 @@ Status: open
 
 ## HV-002: One path per OUTPUT bullet, checked before dispatch
 
-Decided: The wave gate rejects a prompt whose OUTPUT bullets are not one path or glob each, with any note after a dash or in parentheses.
+Decided: The wave gate rejects a prompt whose OUTPUT bullets are not one path or glob each. A note may follow the path after a dash, in parentheses, or after ` #`.
 Rationale: Two real runs' prompts had 155 bullets a parser could not read and 17 it could, so enforcing without a gate denies agents their own files.
 Rejected: A looser parser that guesses which words in a bullet are paths.
 Blast radius: Medium — the grammar is a frozen interface from 1.0.
@@ -109,5 +109,165 @@ Rationale: A session's hooks are fixed when it starts, and this one started with
 Rejected: Restarting the session mid-run to load them.
 Blast radius: Medium — enforcement during a real multi-agent wave stays unproven until the next run.
 Falsified by: The first 1.0 run logging a wrong denial or a missed one.
+Status: open
+---
+
+## HV-012: The stop gate lets a report through only when it asks for something
+
+Decided: `BLOCKED` or `NEEDS FROM ORCHESTRATOR` exempts a report when something is asked. "Nothing is BLOCKED" and "NEEDS FROM ORCHESTRATOR: none" do not.
+Rationale: the prompt skeleton makes every agent write that heading. Of 130 real reports, 18 had it and 12 of those said "none", so the first design skipped the stub check for exactly the agents that followed the skeleton.
+Rejected: dropping the exemption, because a blocked agent has nothing left to fix and a second block would only loop it.
+Blast radius: Small — an agent is blocked at most once, and the reason says how to answer.
+Falsified by: a blocked agent stopped by the gate because it phrased its request in a way the pattern reads as "none".
+Status: open
+---
+
+## HV-013: check-ids.sh exits 2 on a file it could not read, and the wave gate stays shut
+
+Decided: a file `awk` gave up on is an error, not a clean file.
+Rationale: on macOS the check called a ledger clean after reading half of one artifact. Exit codes are promised from 1.0, so the code has to be right before then.
+Rejected: exit 1, which means an ID is missing and would send someone looking for it.
+Blast radius: Tiny — callers that test for zero see no difference.
+Falsified by: a run held up by a file that has nothing to do with it.
+Status: open
+---
+
+## HV-300: A change to a section 11 promise is major; additive changes are minor
+
+Decided: Adding a run-log class, a new script or a new env var is a minor release. Renaming or removing a section 11 item, or changing what it means, is a major release.
+Rationale: 1.0 is the first promise to installed users; a rename that reaches them through the marketplace breaks them without warning.
+Rejected: Treating every interface change as major, which would put a major version on every class addition.
+Blast radius: Medium — the rule sets what a marketplace install can be updated across.
+Falsified by: A minor release that breaks a promised item in a live install.
+Status: open
+---
+
+## HV-301: The README Status line drops "Early"; version.sh's README pattern changes with it
+
+Decided: The Status line reads "Stable. Version X.Y.Z." The README site in `scripts/version.sh` SITES changes in the same commit. The site is not dropped.
+Rationale: The pattern `^Early\. Version` fails loudly on the first bump once the wording changes, and the Status section must stop saying Early.
+Rejected: Keeping "Early" so `version.sh` is not touched, which contradicts the slice.
+Blast radius: Tiny — one pattern in one script.
+Falsified by: `scripts/version.sh` failing after the release commit.
+Status: open
+---
+
+## HV-179: Git is consulted only when the project is a repository top level
+
+Decided: reflect.sh runs `git worktree list` only when `git -C "$ROOT" rev-parse --show-toplevel` equals `$ROOT` physically. A project that is a subdirectory of a repository behaves as 0.9.0.
+Rationale: A project directory under an unrelated enclosing repository (a dotfiles repo in the home directory, a temp directory inside a checkout) would otherwise adopt that repository's worktree logs.
+Rejected: Always asking git; resolving the subdirectory against each listed worktree.
+Blast radius: Small — a monorepo session started in a subdirectory does not see out-of-tree worktree logs, as today.
+Falsified by: A user starting sessions in a monorepo subdirectory and missing logs in out-of-tree worktrees.
+Status: open
+---
+
+## HV-180: A project is the physical git common directory of a log's worktree
+
+Decided: `recent_tally` counts projects by the physical `git rev-parse --git-common-dir` of the log's worktree, when git is present and the worktree is its own top level; otherwise the old sed rule applies.
+Rationale: Contract section 7 asks for it; the same top-level guard as HV-179 keeps plain directories inside an enclosing repository on the old rule, so the existing dormancy fixtures are unchanged.
+Rejected: Counting by repository top level of the main worktree.
+Blast radius: Medium — it decides when reflection goes dormant.
+Falsified by: A convergence that fires with fewer real repositories than HORDEV_CONVERGE_PROJECTS, or fails to fire with enough.
+Status: open
+---
+
+## HV-182: The validator diagnoses a log with no EVENT line and at least one problem
+
+Decided: the diagnosis prints as `<file>: ` plus the text in the TDD, replaces the per-line output, and applies when no line begins `EVENT:` and today's rules report a problem. Empty and title-only logs stay `ok, 0 entries`.
+Rationale: Contract section 7 says "content but no EVENT: line" and "exit status unchanged"; a title and plain text exit 0 today and an existing test asserts it. The contract does not say whether the line carries a file prefix; with several logs per call it must.
+Rejected: Diagnosing every no-EVENT log with any non-blank text; printing the bare text with no file prefix.
+Blast radius: Small — reflect.sh reads only the exit status.
+Falsified by: A caller that matches the line without the file prefix, or a log of plain text the maintainer wants flagged.
+Status: open
+---
+
+## HV-151: The wave gate fails closed on a broken install and is lenient on close
+
+Decided: Usage errors exit 2 with stderr beginning `usage: check-dispatch.sh`. `check` and `open` exit 2 with a message on stderr when `hooks/lib.sh` or `skills/assumption-ledger/check-ids.sh` is missing beside the script's physical directory, or when the worktree directory does not exist. A prompt file that does not exist is a problem (`<name>:0: no such prompt file`, exit 1). `close` exits 0 for any worktree, existing or not.
+Rationale: The hooks stay silent when they cannot work, but the gate is the step a person runs and reads; a gate that passes without checking opens a wave it never validated.
+Rejected: Exit 0 silently on a missing sibling, as the hooks do.
+Blast radius: Small — only a broken install is affected.
+Falsified by: A teardown that runs `close` after the worktree is gone and needs a nonzero exit to notice.
+Status: open
+---
+
+## HV-152: Ownership overlap is found between a literal path and a glob, and between identical patterns
+
+Decided: Two prompts conflict when a literal path (no `*` or `?`) of one is covered by a pattern of the other, or when both hold the same pattern text. Two different globs that overlap, such as `src/*.ts` and `src/a.*`, are not compared. A prompt listing one path twice does not conflict with itself.
+Rationale: Deciding glob-against-glob overlap in awk is the parser the spec refused to write (HV-003); the failures on record were the same file named twice or under a directory glob.
+Rejected: Expanding globs against the file system; a general glob intersection.
+Blast radius: Small — two overlapping globs are caught at reconcile by comparing each report with the diff.
+Falsified by: A logged collision between two waves' globs the gate passed.
+Status: open
+---
+
+## HV-154: The guard exempts nothing inside a wave's worktree, `.hordev/` included
+
+Decided: Contract §5 step 6 is read literally. A target inside the wave's worktree is allowed only when `wave_surfaces` covers it, so `.hordev/run-log.md` is denied unless some prompt lists it. A target in the main checkout or another worktree of the project is denied, wherever the worktrees are kept; the guard reads `.git` to find them. Any other target is allowed, so `HORDEV_HOME` and `/tmp` need no special case and the guard no longer reads `HORDEV_HOME`.
+Rationale: 0.9.0's blanket `.hordev/` allowance let an agent edit another agent's prompt or the ledger; the Design and Reflect agents list the `.hordev/` files they write, or run with the wave closed.
+Rejected: Keeping the `.hordev/` and `HORDEV_HOME` allowances.
+Blast radius: Medium — an agent whose prompt forgets to list a `.hordev/` file is refused and reports it.
+Falsified by: A run log entry where a worker was denied a `.hordev/` file it was told to write.
+Status: open
+---
+
+## HV-155: Guard command reading rules the contract leaves open
+
+Decided: `git clean` is allowed with `--dry-run` or a group of short options holding `n`, although `clean` is otherwise always denied. For `config`, `--get…`, `--list` and `-l` count in any argument position; `get` and `list` count as the first argument. After a wrapper word (`sudo env command time nohup nice exec timeout gtimeout xargs`) the reader skips tokens starting `-`, `NAME=value` tokens, bare durations such as `60`, `5s` or `2m`, and the one token after each value option: sudo `-u -g`, env `-u`, nice `-n`, timeout and gtimeout `-s -k`, xargs `-I -n -P -L -s -d -E -a`. The next token is the command word. After `eval`, the remaining words are read as a command line. A command word with a path is read by its last component.
+Rationale: The contract names the wrappers and "their options" without saying which options take a value, and lists `clean` twice.
+Rejected: Treating every token after a wrapper as an option until a `git` token appears.
+Blast radius: Small — a wrapper option outside the list can hide git, which HV-003 already names as a gap.
+Falsified by: A denial of a command that does not run git, or a write that came through a wrapper option outside the list.
+Status: open
+---
+
+## HV-157: The stop gate calls a message a plan when a plan phrase matches and nothing in it reports work
+
+Decided: The gate blocks when the message has a plan or approval phrase ("here is the … plan", "shall I proceed", "would you like me to", "awaiting your approval", a heading line "… plan", "let me know if") and no report of work. A work word counts only when it is not negated, not still to come, and not about the plan itself, so "I've created a detailed plan" is a plan. The exact patterns are in the script.
+Rationale: 0.9.0's phrase list alone blocked a finished report that said "the plan in the prompt" or ended "Would you like me to also add a README section?"; each such block costs the worker a turn.
+Rejected: Phrase match alone; judging by the message's first or last line.
+Blast radius: Medium — a plan that claims work it did not do passes; the stub scan and `horde-qa` still catch missing code.
+Falsified by: A logged plan that passed the gate, or a finished report that was blocked.
+Status: open
+---
+
+## HV-158: The stop gate's stub scan covers every owned file the message names, and QA and Reflect rely on a closed wave
+
+Decided: A token in the message names a file when it resolves, against the wave's worktree or as an absolute path inside it, to a readable regular file that `wave_surfaces` covers. Any extension counts. A stub marker is one of `NotImplementedError`, `FIXME`, `TODO:` then `implement`, `fill` or `finish`, `#` or `//` then `stub` not followed by a letter, `throw new Error(` with `not implemented`. The reason lists up to three `file:line` per file, relative to the worktree. 0.9.0's exemptions for `Result: PASS|FAIL`, `proposed-amendments.md`, `nothing repeated` and `no amendment` are dropped; `horde-qa` and Reflect run after the wave is closed, and step 4 silences them.
+Rationale: Contract §6 lists seven steps and none of those exemptions; a false positive costs one more stop, because `stop_hook_active` then silences the gate.
+Rejected: Skipping `.md` files and `.hordev/`; keeping the report-text exemptions.
+Blast radius: Medium — an orchestrator that dispatches QA before closing the wave gets one extra block per marker named.
+Falsified by: A QA or Reflect report blocked while the wave was still open.
+Status: open
+---
+
+## HV-250: A rapid-spec build that adds what the request never mentions is a misread, not a ledger entry
+
+Decided: In rapid-spec's Reading check, an element the request never mentions is cut. The current clause "every added element gets a ledger entry with a reason or is removed" is replaced; a ledger entry is kept only for an addition the request cannot be built without.
+Rationale: K21 restores "such a build is a misread too, reread the request", and a clause that lets a logged extra pass contradicts it.
+Rejected: Keeping both sentences, which leaves a spec that adds a table and a rewrite "with a reason" passing the check.
+Blast radius: Small — one bullet in one skill; a spec that needs an enabling addition still logs it.
+Falsified by: A run where a needed addition was cut under this rule and horde-qa Question 0 failed the build for it.
+Status: open
+---
+
+## HV-286: horde-status prints the falsified large-blast-radius line first and `horde-qa: NOT RUN` second
+
+Decided: Both are blocking lines above the run header. When both apply, the falsified assumption of Large or Existential blast radius comes first, then `horde-qa: NOT RUN`.
+Rationale: The skill already says a falsified large assumption goes before anything else; R39 adds a second blocking line and the contract does not order the two.
+Rejected: Putting NOT RUN first, which would bury a falsified existential assumption that sends the run back to rapid-spec.
+Blast radius: Tiny — the order of two lines in one report.
+Falsified by: A status report with both conditions where the user acted on the wrong one first.
+Status: open
+---
+
+## HV-287: "The QA plan" is the list of ledger IDs in the horde-qa dispatch prompt
+
+Decided: R40's "QA plan" means the entries named in the prompt that dispatches the fresh verifier. An entry that hands work to QA is copied there by ID by the orchestrator.
+Rationale: Contract section 10 uses the term without defining it, and the dispatch prompt is the one place the verifier is guaranteed to read.
+Rejected: A separate QA plan file, which adds an artifact no hook or test reads.
+Blast radius: Small — a one-sentence definition in one skill; no new path.
+Falsified by: A horde-qa report that did not attack an entry whose status handed it to QA, with the ID absent from the dispatch prompt.
 Status: open
 ---

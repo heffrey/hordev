@@ -124,3 +124,98 @@ CLASS: other
 RULE: Growth is an entry not asked about before, keyed on EVENT text; a copy of
 a log is not a run.
 ---
+
+EVENT: Twice in one run a prompt stated as fact something another task in the
+same wave was changing. The docs spec was told to describe the evals as they
+are while a worker was splitting them into one file per skill. The worker doing
+the splitting was told to assert "6 scenarios" while four others were about to
+add more. Both were caught in review, before anything was built on them.
+SKILL: dispatching-hordes
+COST: systemic (2 times)
+CLASS: dispatch-gap
+RULE: When tasks run at the same time, a prompt states the end state they all
+share, and never a count or a layout that a sibling is changing.
+---
+
+EVENT: The stop gate passed its 184 checks and took up to 13.7 s on an ordinary
+report. It started one process for every word of the message. The design set a
+time limit for the guard and none for the stop gate. Found by feeding it 130
+real agent reports.
+SKILL: writing-tdds
+COST: one-off
+CLASS: green-but-broken
+RULE: Every hook gets a time limit unit, on input the size real sessions send.
+---
+
+EVENT: The stop gate was specified to exempt any report that holds the words
+NEEDS FROM ORCHESTRATOR. The prompt skeleton makes agents write that heading,
+and 12 of the 18 real reports that hold it say "none", so the stub check was off
+for all of them. The design and its tests agreed with the spec. Real reports
+were on disk the whole time.
+SKILL: rapid-spec
+COST: one-off
+CLASS: unchecked-fact
+RULE: A rule about text that agents write is checked against text agents wrote.
+---
+
+EVENT: The isolating skill's setup block printed the two paths that show whether
+a session is already in a worktree, then created a second worktree either way.
+The paths it printed also differ in any subdirectory of a plain checkout. Its
+scenarios passed, because they ask a model what it would do and never run the
+block.
+SKILL: horde-qa
+COST: one-off
+CLASS: green-but-broken
+RULE: A command block in a skill is run once in every case its text names.
+---
+
+EVENT: 10 of 79 eval scenarios failed on replies that were right. Each pattern
+was written from one or two replies, and the same answer came back in other
+words. Three workers reworded a skill to satisfy a pattern before anyone had
+read the failing reply.
+SKILL: writing-hordev-skills
+COST: systemic (10 times)
+CLASS: tdd-defect
+RULE: Run a new scenario six times and read every failing reply before changing
+the skill or the pattern.
+---
+
+EVENT: Three workers reported that the anchor check cannot see a phrase that
+wraps across two lines, and broke lines in five skills to suit it. The check
+collapses whitespace. Their wording had differed from the anchor. Wrapping one
+anchor in a scratch copy settled it.
+SKILL: horde-qa
+COST: systemic (3 times)
+CLASS: unchecked-fact
+RULE:
+---
+
+EVENT: Two designers shared one scratch directory, and one of them ran
+rm -f out/oldB-* in it. On a case-insensitive disk that also matches the other's
+oldb-* files. The prompt told each to prefix files with a task id, and the two
+prefixes differed only in case.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: write-collision
+RULE: Give each agent a scratch directory of its own, not a file prefix.
+---
+
+EVENT: A worker testing the reflect hook ran it once by hand without
+HORDEV_HOME, and the hook recorded two scratch projects in the user's real
+index. The worker noticed and removed exactly those lines. The test file sets
+the variable; the prompt said nothing about runs outside it.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: dispatch-gap
+RULE: A prompt for code that writes under the user's home names the variable
+that redirects it, for every run and not only in the tests.
+---
+
+EVENT: check-ids.sh passed files it had only half read. On macOS, awk stopped at
+the first line where a three-byte slice split a character, and the script took
+the missing output as no findings.
+SKILL: assumption-ledger
+COST: one-off
+CLASS: green-but-broken
+RULE: A checker that calls another tool fails when that tool fails.
+---
