@@ -194,3 +194,7 @@ add	find . -type f -exec sh -c 'git add "$1"' _ {} \;	find runs a shell
 rm	find . -name a -exec echo {} \; -exec git rm {} \;	the second -exec
 add	trap -- 'git add -A' EXIT	an option of trap
 rm	git rm -- -n.txt	after -- a word is a file, not a dry run
+commit	/usr/bin/time -o t.txt git commit -m x	a value option of time
+add	find . -name a -execdir git add {} \;	-execdir
+add	find . -exec grep -l x {} + -exec git add {} +	an -exec that ends in a plus sign
+push	cat <<'A' <<B⏎a⏎A⏎$(git push)⏎B	the second of two heredocs is not quoted

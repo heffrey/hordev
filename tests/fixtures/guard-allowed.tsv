@@ -194,3 +194,4 @@ git config -lz	a list
 git config -z --list	a list
 git remote update	fetches
 git remote -v update --prune	fetches
+cat <<A <<'B'⏎a⏎A⏎$(git push)⏎B	the second of two heredocs is quoted
