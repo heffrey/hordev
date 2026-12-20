@@ -176,7 +176,7 @@ PLAN='Here is the implementation plan. Would you like me to implement it?'
 plan_block() { # plan_block <name> <message>: blocked as a plan, not as a stub
   local p
   p=$(pl "$WT" "$2")
-  block "$1" "$p" "plan or asked for approval"
+  block "$1" "$p" "plan or asked for approval" "whole report again"
   lacks "$1: reason has no stub markers" "stub markers"
 }
 
@@ -184,7 +184,7 @@ stub_block() { # stub_block <name> <message> [file:line]...: blocked for stubs, 
   local name=$1 p
   p=$(pl "$WT" "$2")
   shift 2
-  block "$name" "$p" "stub markers" "stop again" "$@"
+  block "$name" "$p" "stub markers" "whole report again" "$@"
   lacks "$name: reason is not a plan" "plan or asked for approval"
 }
 
@@ -461,8 +461,8 @@ plt() {  # plt <message> [transcript path]: the payload with the agent's own tra
   pl "$WT" "$1" | sed "s|\"agent_id\":|\"agent_transcript_path\":\"$t\",\"agent_id\":|"
 }
 IDLE="I have everything I need. Starting with the parser, followed by the tests."
-edited_nothing() { # edited_nothing <name> <payload>
-  block "$1" "$2" "edited no file" "BLOCKED"
+edited_nothing() { # edited_nothing <name> <payload>: the reason also says that only the last message counts
+  block "$1" "$2" "edited no file" "BLOCKED" "whole report again"
 }
 transcript "$PROMPTED" "$LISTED" "$(used Read)" "$(used Bash)"
 edited_nothing "S16 worker, no edit, names nothing done: blocked" "$(plt "$IDLE")"
@@ -481,6 +481,49 @@ for t in Write Edit MultiEdit NotebookEdit; do
 done
 transcript "$HELPER" "$(used Read)"
 silent "S16 an agent with no prompt of a wave: silent" "$(plt 'add() has three callers: src/a.ts:4, src/b.ts:9 and src/c.ts:2.')"
+
+# S17: an agent whose prompt lists no file under OUTPUT owes an answer, not an edit.
+# Sending it back cost the answer: only its last message reaches the orchestrator.
+REVIEW='TASK: is add() in src/good.ts safe for money?\nWORKTREE: /w\n\nREPORT: at most two sentences.\nDO NOT: write any file.'
+said() { printf '{"parentUuid":null,"isSidechain":true,"type":"user","message":{"role":"user","content":"%s"}}' "$1"; }
+ANSWER='It is not safe: add() works on floats, so 0.1 + 0.2 gives 0.30000000000000004. Use integer cents.'
+transcript "$(said "$REVIEW")" "$(used Read)"
+silent "S17 a question answered: silent" "$(plt "$ANSWER")"
+silent "S17 an answer that offers more: silent" "$(plt "$ANSWER Would you like me to fix it?")"
+silent "S17 an answer that names a stub in an owned file: silent" "$(plt 'src/stubby.ts:2 still throws. Finish it before release.')"
+printf 'TASK: review src/good.ts\nWORKTREE: /w\n\nREPORT: each bug as file:line.\n' > "$WT/.hordev/dispatch/review.md"
+transcript "$(said 'Your whole task is written in /w/.hordev/dispatch/review.md. Read it first.')" "$(used Read)"
+silent "S17 a saved prompt with no OUTPUT block: silent" "$(plt "$ANSWER")"
+transcript "$(said "$REVIEW\nOUTPUT: a table of file:line and cause, in your last message.")" "$(used Read)"
+silent "S17 an OUTPUT that lists no file: silent" "$(plt "$ANSWER")"
+printf '{"type":"summary"}\n%s\n%s\n' "$(said "$REVIEW")" "$(used Read)" > "$TR"
+silent "S17 the prompt is not the first line of the transcript: silent" "$(plt "$ANSWER")"
+printf '%s\n%s\n' '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"TASK: build it\nWORKTREE: /w\n\nOUTPUT:\n- src/**"}]}}' "$(used Read)" > "$TR"
+edited_nothing "S17 a prompt stored as a list of text blocks: blocked" "$(plt "$IDLE")"
+transcript "$(said 'TASK: build it\nWORKTREE: /w\n\nOUTPUT:\n- src/a.ts, src/b.ts')" "$(used Read)"
+edited_nothing "S17 an OUTPUT the gate would refuse still asks for files: blocked" "$(plt "$IDLE")"
+# The prompt it points at cannot be read, so only the message can tell.
+transcript "$(said 'Your whole task is in /w/.hordev/dispatch/gone.md.')" "$(used Read)"
+silent "S17 its prompt is gone, no stock phrase: silent" "$(plt "$IDLE")"
+block "S17 its prompt is gone, a stock phrase: blocked" "$(plt "$PLAN")" "plan or asked for approval"
+block "S17 its prompt is gone, a stub in an owned file: blocked" "$(plt 'Updated src/stubby.ts.')" "stub markers"
+
+# S18: what counts as work done, one sign at a time.
+transcript "$PROMPTED" "$(used Read)" "$(used Bash)"
+for m in 'src/good.ts is in place. npm test: 12/12 passing.' 'src/good.ts is in place. npm test: 0 errors.' \
+  'src/good.ts is in place. The whole suite is green.' 'src/good.ts is in place. npm test: exit 0.' \
+  'src/good.ts is in place. npm test: exit code 0.' 'Regenerated api/openapi.yaml with make codegen.' \
+  'The 14 rate files are converted: one fixture, 1,909 rows.' 'Reformatted 214 files with the repo config.' \
+  'No changes needed: src/good.ts already clamps the delay.' 'No modifications required. All five files match the spec.' \
+  'Nothing to change: both handlers return 409 on a closed order.' 'Nothing needs changing in either file.' \
+  'No changes made: the migration exists and matches.' 'I made no edits: all three files have the change.'; do
+  silent "S18 silent: $m" "$(plt "$m")"
+done
+for m in 'No changes yet. The parser goes first, then the tests.' 'I have made no changes so far and will start with the parser.' \
+  'No code was changed. I would split the parser from the IO layer.' 'The files will be regenerated once the schema settles.' \
+  'Type declarations are generated alongside the bundle.' 'Should dates be ISO 8601 or locale-formatted?'; do
+  edited_nothing "S18 blocked: $m" "$(plt "$m")"
+done
 silent "S16 transcript missing: silent" "$(plt "$IDLE" "$OTHER/none.jsonl")"
 silent "S16 no transcript in the payload: silent" "$(pl "$WT" "$IDLE")"
 transcript "$PROMPTED" "$(used Read)"
