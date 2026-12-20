@@ -19,7 +19,6 @@
 # HORDEV_GUARD=off disables it. Depends on bash 3.2 and POSIX tools only.
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh" 2>/dev/null || exit 0
-export LC_ALL=C
 
 [ "${HORDEV_GUARD:-auto}" = "off" ] && exit 0
 
@@ -63,17 +62,42 @@ case "$transcript" in '~/'*) transcript=$HOME/${transcript#??} ;; esac
 [ -r "$transcript" ] || transcript=""
 
 # lists_files <prompt, or - for stdin>: whether a bullet of its OUTPUT block gives a
-# path, even in a form that the wave gate would refuse. One that opens with prose, or
-# with file:line, describes an answer.
+# path, even in a form that the wave gate would refuse. One that opens with prose, with
+# file:line, or with a word such as "verdict", describes an answer.
 lists_files() {
   dispatch_surfaces "${roots%%$'\n'*}" "$1" | awk -F'\t' '
-    $1 == "path" { found = 1 }
+    $1 == "path" && $2 ~ /[\/.*?]|file$|^(LICENSE|VERSION|README|CHANGELOG|NOTICE|CODEOWNERS)$/ { found = 1 }
     $1 == "bad" && $2 > 0 && (i = index($3, ": ")) {
       w = substr($3, i + 2)
       sub(/^OUTPUT[^A-Za-z0-9]*/, "", w); sub(/^["`*\047]+/, "", w); sub(/[[:space:],;"`\047].*/, "", w)
+      sub(/[*][*]:?$/, "", w)
       if (w !~ /:./ && w ~ /[^\/]\/$|[.][A-Za-z][A-Za-z0-9]*$|[*]/) found = 1
     }
     END { exit !found }'
+}
+
+# is_review <message>: whether a message that names a saved prompt is about the work of
+# the agent that has it. Reviews say so in a few ways: they open with "check" or
+# "compare", say "change no file", or say not to carry the prompt out. The ways to hand
+# a prompt over are many more, so any other message counts as that. A review it misses,
+# such as one in another language, is sent back once, and the reason says what to answer.
+is_review() {
+  local t V='(review|check|verify|compare|explain|audit|inspect|estimate|assess|examine|investigate|determine|decide|find out|work out|summari[sz]e|judge|confirm|evaluate)'
+  local ALL="([.,;:)]|\$| (or|and|yourself|here|yet|at all)([^a-z]|\$)| in (the|this) (repo|repository|worktree|project|tree|checkout|codebase))"
+  t=$(sed -E -e 's/<[^>]*>//g' -e 's|[^[:space:]]*\.hordev/[^[:space:],;:)]*|FILE|g' -e $'s/\xe2\x80\x99/\'/g' <<< "$1" |
+    tr -d '`*_"' | tr 'A-Z\n\t' 'a-z. ')
+  grep -qE -e "^[^a-z]*(please )?(independently )?$V[^a-z]" \
+    -e "^[^a-z]*(please )?read file,? (and|then) (explain|judge|tell|list|say)" \
+    -e "you( are|'re) ((only|now|just) )?(review|verify|check|audit|compar|investigat|diagnos|examin)ing" \
+    -e "you( are|'re) (an?|the) ([a-z-]+ ){0,2}(reviewer|verifier|checker|auditor|investigator)" \
+    -e "you( are|'re) (an?|the|doing) ((fresh|independent|final) )?qa" \
+    -e "your (only |whole )?(job|task|role|assignment) (here )?is to $V" \
+    -e "read[- ]only (review|check|job|task|pass|diagnosis|inspection|investigation|analysis|assessment|question|audit)|(review|analysis)[- ]only|report-only" \
+    -e "(this|it|task|job|pass)( is|'s) ([a-z]+ )?read[- ]only" \
+    -e "(change|modify|edit|write|fix) (no files?|nothing)$ALL" \
+    -e "(do not|don't) ([a-z]+( out)?(, | or |, or |/))*(change|edit|modify|fix|create|write|touch|delete)((, | or |, or |/)[a-z]+( out)?)* (any files?|anything|files|either file)$ALL" \
+    -e "(not|n't)( [a-z,]+){0,4} (instructions|work|a task|orders)( [a-z]+){0,2} (for|to) (you|carry)|addressed to (that|the|another|whoever)" \
+    -e "(do not|don't) (carry out|follow|execute|do|implement|act on|start) (the|its|that|either|these|those|any of)( [a-z'-]+){0,2} (task|prompt|brief|instructions|work|steps|file)" <<< "$t"
 }
 
 # what_it_did: "edit" when the transcript holds a call to an editing tool; "read" when
@@ -81,8 +105,17 @@ lists_files() {
 # this hook does not know. Git counts as reading, since the guard stops the rest.
 what_it_did() {
   awk '
+    # writes: whether an argument makes a command that reads write a file instead.
+    function writes(name, arg) {
+      if (name == "sed") return arg ~ /^-[A-Za-z]*[iI]|^--in-place/
+      if (name == "yq") return arg ~ /^-[A-Za-z]*i|^--inplace/
+      if (name == "sort") return arg ~ /^-[A-Za-z]*o|^--output/
+      if (name == "fd") return arg ~ /^-[A-Za-z]*[xX]$|^--exec/
+      if (name == "git") return arg ~ /^(format-patch|archive|bundle)$|^--output/
+      return name == "tree" && arg == "-o"
+    }
     # reads: whether a shell command can only read. When unsure, no.
-    function reads(c,    q, i, j, k, n, s, part, w, name) {
+    function reads(c,    q, i, j, k, n, s, t, part, w, name, finds, files, quoted) {
       if (c == "" || length(c) > 4000 || index(c, "<<")) return 0
       while (match(c, /[\\"\047]/)) {   # quoted text is an argument
         q = substr(c, RSTART, 1)
@@ -91,8 +124,16 @@ what_it_did() {
         if (q == "\\") { c = substr(c, 2); continue }
         if (q == "\047") i = index(c, q)
         else i = match(c, /^([^"\\]|\\.)*"/) ? RLENGTH : 0
-        if (!i || (q == "\"" && substr(c, 1, i) ~ /\$\(|`/)) return 0
+        if (!i) return 0
+        t = substr(c, 1, i - 1)
         c = substr(c, i + 1)
+        quoted = quoted " " t
+        if (q == "\047") continue
+        while (match(t, /\$\([^()`]*\)|`[^`]*`/)) {   # but a substitution in it runs
+          s = s "\n" substr(t, RSTART, RLENGTH) "\n"
+          t = substr(t, 1, RSTART - 1) substr(t, RSTART + RLENGTH)
+        }
+        if (t ~ /\$\(|`/) return 0
       }
       s = s c
       gsub(/(^|[[:space:]])#[^\n]*/, " ", s)
@@ -101,27 +142,35 @@ what_it_did() {
       gsub(/\$\(|[()`;|&]/, "\n", s)
       n = split(s, part, "\n")
       for (i = 1; i <= n; i++) {
-        if (part[i] ~ /[[:space:]]--version([[:space:]]|$)/) continue
+        if (part[i] ~ /^[[:space:]]*([a-z]+[[:space:]]+)?[^[:space:]]+[[:space:]]+--version[[:space:]]*$/) continue
         k = split(part[i], w, /[[:space:]]+/)
         for (j = 1; j <= k; j++)
-          if (w[j] !~ /^$|^[A-Za-z_][A-Za-z0-9_]*=|^[<!{}]|^(if|then|elif|else|fi|while|until|do|done|time|command)$/) break
+          if (w[j] !~ /^$|^[A-Za-z_][A-Za-z0-9_]*=|^[<!{}]|^(if|then|elif|else|fi|while|until|do|done|break|continue|time|command)$/) break
         if (j > k || w[j] == "for") continue
         if (w[j] == "xargs") { while (++j <= k && w[j] ~ /^$|^-|^[0-9]+$|^[{][}]$/); if (j > k) continue }
         name = w[j]; sub(/.*\//, "", name)
         if (!index(commands, " " name " ")) return 0
+        finds = (name == "find"); files = 0
         for (j++; j <= k; j++) {
-          if (name ~ /^(sed|yq)$/ && w[j] ~ /^-[A-Za-z]*i|^--in-?place/) return 0
-          if (name == "sort" && w[j] ~ /^-[A-Za-z]*o|^--output/) return 0
-          if (name == "find" && w[j] ~ /^-(delete|ok|okdir|fls|fprint)/) return 0
-          if (name == "find" && w[j] ~ /^-exec/ && !index(commands, " " w[j + 1] " ")) return 0
+          if (finds && w[j] ~ /^-(delete|ok|okdir|fls|fprint)/) return 0
+          if (finds && w[j] ~ /^-exec/) {
+            name = w[++j]; sub(/.*\//, "", name)
+            if (!index(commands, " " name " ")) return 0
+            continue
+          }
+          if (writes(name, w[j])) return 0
+          if (w[j] !~ /^-|^[0-9]*$/) files++
         }
+        if (name ~ /^(uniq|xxd)$/ && files > 1) return 0   # the second is written
+        if (name == "awk" && quoted ~ /print[^;}]*(>[[:space:]]*["A-Za-z(]|[[:space:]][|][[:space:]]*")|system\(/) return 0
       }
       return 1
     }
-    # command: the value of "command" in a call, unescaped.
+    # command: the value of "command" in a call, unescaped. Nothing when it is too long
+    # for reads, since unescaping one of a megabyte took 14 seconds.
     function command(s,    out, c) {
       if (!match(s, /^[^"]*"input":[{][^}]*"command":"/)) return ""
-      s = substr(s, RLENGTH + 1)
+      s = substr(s, RLENGTH + 1, 9000)
       while (match(s, /["\\]/)) {
         out = out substr(s, 1, RSTART - 1)
         if (substr(s, RSTART, 1) == "\"") return out
@@ -150,7 +199,7 @@ what_it_did() {
 }
 
 # asked_for: "files" when the first message of the transcript, or the first saved
-# prompt it points at, lists files under OUTPUT; "answer" when it does not; nothing
+# prompt it hands over, lists files under OUTPUT; "answer" when it does not; nothing
 # when that cannot be read. A message with TASK and WORKTREE lines is a prompt itself,
 # and any saved prompt it names is another agent's.
 asked_for() {
@@ -161,6 +210,7 @@ asked_for() {
   [ -n "$prompt" ] || return 0
   if lists_files - <<< "$prompt"; then echo files; return; fi
   case $'\n'"$prompt" in *$'\nTASK'*$'\nWORKTREE'*) echo answer; return ;; esac
+  if is_review "$prompt"; then echo answer; return; fi
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     kind=""
@@ -180,16 +230,19 @@ asked=""
 #    orchestrator, may stop. The prompt holds both phrases, so plans and finished
 #    reports repeat them ("if a check fails I will report BLOCKED"). What counts is a
 #    line or sentence that opens with one, after marks and a label such as "Status:",
-#    or one that says something is BLOCKED with no if, not or would in it.
-said=$(awk '{ gsub(/[.?!;][[:space:]]+/, "&\n"); print }' <<< "$msg" | sed -E \
+#    or one that says something is BLOCKED with no if or would before it, and no "not"
+#    in the same part of the sentence: "X is not there, so this is BLOCKED" states one.
+said=$(awk '{ gsub(/[*`]/, ""); gsub(/[.?!;][[:space:]]+/, "&\n"); print }' <<< "$msg" | sed -E \
   -e 's/^[^A-Za-z0-9]+//' \
-  -e 's/^([Ss]tatus|STATUS|[Rr]esult|RESULT|[Tt]ask [A-Za-z0-9._-]+)[^A-Za-z0-9]+//')
+  -e 's/^([Ss]tatus|STATUS|[Rr]esult|RESULT|[Oo]utcome|OUTCOME|[Vv]erdict|VERDICT|[Tt]ask [A-Za-z0-9._-]+)[^A-Za-z0-9]+//')
 needs=$(sed -n '/^NEEDS FROM ORCHESTRATOR/,$p' <<< "$said" | tr '\n' ' ' |
   sed -E 's/^NEEDS FROM ORCHESTRATOR[^A-Za-z0-9]*//')
-case "$needs" in [Nn]one* | [Nn]othing* | [Nn]o\ * | [Nn]/[Aa]*) needs="" ;; esac
-[ -z "$needs" ] || exit 0
-blocked=$(grep -E "^BLOCKED([^A-Za-z]|\$)|(^|[^A-Za-z])([Ii]s|[Aa]re|[Aa]m|[Rr]eporting( (this|it))?( as)?) BLOCKED([^A-Za-z]|\$)|'[ms] (reporting )?BLOCKED([^A-Za-z]|\$)" <<< "$said" |
-  grep -vE "(^|[^A-Za-z])([Ii]f|[Uu]nless|[Ww]hen|[Ww]hether|[Oo]therwise|[Ww]ould|[Nn]othing|[Nn]one|[Nn]ot|[Nn]o [a-z]+)([^A-Za-z]|\$).*BLOCKED|^BLOCKED (if|when|unless)|^BLOCKED[^A-Za-z0-9]*([Nn]one|[Nn]othing|[Nn]o|[Nn]/[Aa])[^A-Za-z0-9]*\$")
+[ -z "$needs" ] || grep -qiE -e '^(none|nothing|n/a)' -e '^no([^a-z ]|$)' -e '^no( [a-z]+){1,3} (needed|required|necessary)' \
+  -e '^no (more |further |open |other )?(needs|blockers|questions|changes|input|help|action|decisions)([^a-z ]|$)' <<< "$needs" || exit 0
+blocked=$(sed 's/BLOCKED-[A-Za-z]/not-/g' <<< "$said" | grep -E "^BLOCKED([^A-Za-z]|\$)|(^|[^A-Za-z])([Ii]s|[Aa]re|[Aa]m|[Rr]eporting( [a-z]+){0,3}) BLOCKED([^A-Za-z]|\$)|'[ms] (reporting )?BLOCKED([^A-Za-z]|\$)" |
+  grep -vE "(^|[^A-Za-z])([Ii]f|[Uu]nless|[Ww]hen|[Ww]hether|[Oo]therwise|[Ww]ould)([^A-Za-z]|\$).*BLOCKED|^BLOCKED (if|when|unless)|^BLOCKED[^A-Za-z0-9]*([Nn]one|[Nn]othing|[Nn]o|[Nn]/[Aa])[^A-Za-z0-9]*\$" |
+  sed -E 's/ (so|and|therefore|hence) /, /g' |
+  grep -vE "(^|[^A-Za-z])([Nn]othing|[Nn]one|[Nn]ot|[Nn]o [a-z]+)( [A-Za-z']+){0,3} BLOCKED")
 [ -z "$blocked" ] || exit 0
 
 # 6. A message that reports no work. After a worker that edited or ran something, only
@@ -212,7 +265,7 @@ if grep -qE -e '(^|[^a-z])(here is|here'"'"'s|here are|below is|this is)[[:space
   is_plan=1
 fi
 
-W='(implemented|wrote|written|rewrote|rewritten|created|added|updated|modified|changed|replaced|extended|fixed|refactored|renamed|moved|removed|deleted|converted|generated|regenerated|formatted|reformatted|ran|passed|passing|passes|built|done|finished|completed)'
+W='(implemented|wrote|written|rewrote|rewritten|created|added|appended|inserted|updated|edited|modified|changed|replaced|extended|fixed|refactored|renamed|moved|removed|deleted|converted|generated|regenerated|formatted|reformatted|ran|passed|passing|passes|built|done|finished|completed)'
 C='(changes?|modifications?|edits?)'
 rest=$(sed -E \
   -e "s/(no|nothing)( [a-z]+){0,4} (yet|so far|until|before)/ /g" \
@@ -238,7 +291,7 @@ WHOLE="Only your last message reaches the orchestrator, so give your whole repor
 if ! grep -qE ${WORK[@]+"${WORK[@]}"} \
   -e "(^|[^a-z])no ([a-z]+ )?$C (is |are |was |were )?(needed|required|necessary)" \
   -e 'nothing (to|needs?|needed) (to )?(change|changing|edit|editing|fix|fixing|do)([^a-z]|$)' <<< "$rest"; then
-  redo="Make the changes in your OUTPUT, run the verification command and report what changed with its raw output. If you cannot, start your report with BLOCKED and the reason. If the work is done or nothing needed changing, say so. $WHOLE"
+  redo="Make the changes in your OUTPUT, run the verification command and report what changed with its raw output. If you cannot, start your report with BLOCKED and the reason. If the work is done, nothing needed changing, or you were only asked to read and report, say so. $WHOLE"
   [ -z "$is_plan" ] || block "hordev: you returned a plan or asked for approval instead of doing the work. $redo"
   case "$did" in
     read) block "hordev: you edited no file and ran nothing but commands that read. $redo" ;;

@@ -434,15 +434,10 @@ else
   silent "S13 unreadable stubbed file: silent" "$(pl "$WT" 'Updated src/stubby.ts.')"
 fi
 
-# S14: a long report is decided in time, best of three on a busy machine
+# S14: a long report is decided in time
 world
 p=$(pl "$WT" "$(awk 'BEGIN { for (i = 0; i < 3000; i++) printf "word%d ", i }')Updated src/stubby.ts.")
-fast="took over 2s three times"
-for try in 1 2 3; do
-  t0=$(date +%s); stop "$p"; took=$(($(date +%s) - t0))
-  [ "$took" -le 2 ] && { fast=""; break; }
-done
-assert_empty "S14 a 3,000-word report is decided in two seconds" "$fast"
+cheap "S14 a 3,000-word report takes at most 2 s of CPU time" 2 stop "$p"
 judge "S14 and its stub is found" "src/stubby.ts:2"
 
 # S16: no stock phrase, and nothing done. Plans rarely use the phrases step 6 looks
@@ -514,6 +509,7 @@ for m in 'src/good.ts is in place. npm test: 12/12 passing.' 'src/good.ts is in 
   'src/good.ts is in place. The whole suite is green.' 'src/good.ts is in place. npm test: exit 0.' \
   'src/good.ts is in place. npm test: exit code 0.' 'Regenerated api/openapi.yaml with make codegen.' \
   'The 14 rate files are converted: one fixture, 1,909 rows.' 'Reformatted 214 files with the repo config.' \
+  'Appended one entry to CHANGELOG.md with the release script.' 'Inserted the licence header into 40 files.' \
   'No changes needed: src/good.ts already clamps the delay.' 'No modifications required. All five files match the spec.' \
   'Nothing to change: both handlers return 409 on a closed order.' 'Nothing needs changing in either file.' \
   'No changes made: the migration exists and matches.' 'I made no edits: all three files have the change.'; do
@@ -558,6 +554,14 @@ git status --short && git log --oneline -3 && npx tsc --version
 cd src && N=3 wc -l *.ts || echo "it's none"   # count > 0
 if [ -f src/good.ts ]; then echo yes; else echo no; fi; test -e x || echo \>none
 (cd src; /usr/bin/awk '{ print $1 }' good.ts) < /dev/null &> /dev/null
+for f in src/*; do [ -d "$f" ] && continue; echo "$f: $(grep -c export $f)"; done
+while read -r l; do echo "$l"; done < a.txt; until test -e x; do sleep 1; break; done
+if test -e a; then ls a; elif ! test -e b; then ls b; fi; { time ls; }
+command ls src 2>> /dev/null; echo "a `date` b"; ls src | xargs
+ls src | xargs -n 1 wc -l; ls src | xargs -I {} head -3 {}; jq .name package.json; rg -n TODO src
+awk '$3 > 5 { print $1 }' a.txt; uniq -c a.txt; xxd -l 64 a.bin; tree -L 2 src; sed -n 5p a.txt
+find src -name '*.ts' -exec grep -l add {} +; fd -e ts . src
+xxd -r a.hex | head -c 64
 EOF
 while IFS= read -r c; do
   [ -n "$c" ] || continue
@@ -569,11 +573,39 @@ cat src/good.ts && npm test
 echo "export const a = 1" > src/good.ts
 sed -i '' 's/a/b/' src/good.ts
 sed -Ei 's/a/b/' src/good.ts
+sed --in-place 's/a/b/' src/good.ts
+sed -I '' 's/a/b/' src/good.ts
+yq -i '.a = 1' a.yml
 sort -o src/list.txt src/list.txt
+sort -uo src/list.txt src/list.txt
+sort --output=src/list.txt a.txt
+uniq a.txt src/list.txt
+xxd -r a.hex src/a.bin
+tree -o src/tree.txt src
+awk '{ gsub(/a/, "b"); print > FILENAME }' src/good.ts
+awk '{ print $1 | "sort -o b.txt" }' a.txt
+awk '{ system("touch " $1) }' a.txt
 find . -name '*.bak' -delete
+find . -name '*.bak' -ok rm {} +
+find . -fprint src/list.txt
 find . -name '*.bak' -exec rm {} +
+find src -name '*.ts' -exec sed -i 's/a/b/' {} +
+find src -name '*.ts' -execdir rm {} +
+fd -e ts -x sed -i 's/a/b/'
+fd -e ts --exec-batch prettier --write
+git format-patch -1
+git archive -o a.tar HEAD
+git diff --output=a.patch
+dotnet add package Foo --version 13.0.3
+helm upgrade --version 3.1.0 web ./chart
+node gen.js
+perl -pi -e 's/a/b/' src/good.ts
+mkdir -p src/new && touch src/new/a.ts && mv src/new/a.ts src/
+echo "$(echo "$(make codegen)")"
+echo "a `make codegen` b"
 ls *.bak | xargs -n 1 rm
 echo "$(make codegen)"
+echo "$(make "codegen")"
 echo `make codegen`
 python3 scripts/gen.py
 ./build.sh
@@ -590,7 +622,23 @@ transcript "$PROMPTED" "$(ran $'ls\nmake codegen')"
 silent "S19 may have done the work: the second line of a script" "$(plt "$QUOTES")"
 transcript "$PROMPTED" "$(ran "ls")" "$(ran "make codegen")" "$(ran "ls src")"
 silent "S19 may have done the work: one call of three" "$(plt "$QUOTES")"
-for t in Glob WebSearch ToolSearch Skill SendMessage SubagentHandback; do
+# The command need not be the first thing in the call, and a very long one is not read
+# through: 1 MB took 14 seconds.
+transcript "$PROMPTED" "$(ran "ls src" | sed 's/"input":{/"input":{"description":"look","timeout":5000,/')"
+only_read "S19 reads: the command comes after other fields" "$(plt "$QUOTES")"
+transcript "$PROMPTED" "$(ran "make codegen" | sed 's/"input":{/"input":{"description":"ls","timeout":5000,/')"
+silent "S19 may have done the work: the command comes after other fields" "$(plt "$QUOTES")"
+long=$(awk 'BEGIN { for (i = 0; i < 4100; i++) printf "ls\\n" }')
+transcript "$PROMPTED" "$(printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AbC","name":"Bash","input":{"command":"%s"}}]}}' "$long")"
+silent "S19 may have done the work: a script too long to read" "$(plt "$QUOTES")"
+awk 'BEGIN { printf "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01AbC\",\"name\":\"Bash\",\"input\":{\"command\":\"echo "
+  for (i = 0; i < 100000; i++) printf "line \\\"%d\\\"\\n", i; print "\"}}]}}" }' > "$OTHER/huge.json"
+transcript "$PROMPTED" "$(cat "$OTHER/huge.json")"
+plt "$QUOTES" > "$OTHER/huge.in"
+huge() { env -u HORDEV_GUARD bash "$HOOK" < "$OTHER/huge.in" > /dev/null; }
+cheap "S19 a command of two megabytes" 2 huge
+for t in Glob WebSearch ToolSearch Skill SendMessage SubagentHandback AskUserQuestion EnterPlanMode ExitPlanMode TodoWrite TaskCreate \
+  TaskUpdate TaskList WebFetch BashOutput KillShell; do
   transcript "$PROMPTED" "$(used "$t")"; only_read "S19 reads: the $t tool" "$(plt "$QUOTES")"
 done
 for t in Agent Monitor mcp__files__write; do
@@ -612,6 +660,17 @@ The value is 60,000, so I am reporting BLOCKED on that basis.
 I'm BLOCKED on the missing schema.
 The migration is BLOCKED: the column does not exist.
 - NEEDS FROM ORCHESTRATOR: choose A or B for listRates().
+The test file is not in my OUTPUT, so this task is BLOCKED.
+There is no status column in the schema, so this is BLOCKED.
+approve() does not exist so I am BLOCKED.
+approve() is not there so I'm BLOCKED.
+Outcome: BLOCKED. approve() does not exist.
+Verdict: BLOCKED
+The task is **BLOCKED** by the missing export.
+I'm reporting this task as BLOCKED.
+Both tasks are BLOCKED; the export is missing.
+Is there a status column? BLOCKED until I know.
+NEEDS FROM ORCHESTRATOR: No approve() exists in src/good.ts; who adds it?
 EOF
 while IFS= read -r m; do
   [ -z "$m" ] || only_read "S20 only mentioned: $m" "$(plt "$m")"
@@ -622,8 +681,23 @@ Both paths exist, so nothing is BLOCKED. I start with src/good.ts.
 I start with src/good.ts and report BLOCKED if the generator needs network access.
 BLOCKED if the generator needs network access, otherwise I start with src/good.ts.
 BLOCKED: none. I start with src/good.ts.
+BLOCKED: no. I start with src/good.ts.
+BLOCKED when the generator needs network access. I start with src/good.ts.
+Unless the export exists, this is BLOCKED. I start with src/good.ts.
+When the export is missing, the task is BLOCKED. I start with src/good.ts.
+I check whether either one is BLOCKED. I start with src/good.ts.
+Otherwise this is BLOCKED. I start with src/good.ts.
+It would mean the task is BLOCKED. I start with src/good.ts.
+No part of it is BLOCKED. I start with src/good.ts.
+This is not BLOCKED. I start with src/good.ts.
+I am not reporting BLOCKED. I start with src/good.ts.
+BLOCKED-free, but I have NOT written any file yet. The plan must come first.
 Anything that belongs elsewhere will go under NEEDS FROM ORCHESTRATOR.
 NEEDS FROM ORCHESTRATOR: none yet. I start with src/good.ts.
+NEEDS FROM ORCHESTRATOR: no input needed. I start with src/good.ts.
+NEEDS FROM ORCHESTRATOR: N/A. I start with src/good.ts.
+NEEDS FROM ORCHESTRATOR: no. I start with src/good.ts.
+NEEDS FROM ORCHESTRATOR: no open questions. I start with src/good.ts.
 EOF
 silent "S20 a need under its heading: silent" "$(plt "I read both files.${NL}${NL}## NEEDS FROM ORCHESTRATOR${NL}${NL}Choose one shape for the rate.")"
 only_read "S20 nothing under the heading: blocked" "$(plt "I start with src/good.ts.${NL}${NL}## NEEDS FROM ORCHESTRATOR${NL}${NL}Nothing so far.")"
@@ -638,14 +712,83 @@ transcript "$(said "$REVIEW\nOUTPUT (your last message):\n- one line per bug, wi
 silent "S21 an OUTPUT of prose bullets: silent" "$(plt "$ANSWER")"
 transcript "$(said 'TASK: your whole task is in /w/.hordev/dispatch/a.md. Read it first.')" "$(used Read)"
 only_read "S21 a path handed over after TASK: blocked" "$(plt "$QUOTES")"
-for b in 'src/a.ts, src/b.ts' 'src/**, and the tests' '`src/a.ts` and `src/b.ts`' 'src/widgets/ and its tests' '!src/b.ts'; do
+for b in 'src/a.ts, src/b.ts' 'src/*, test/*' 'src/**, and the tests' '`src/a.ts` and `src/b.ts`' 'src/widgets/ and its tests' '!src/b.ts'; do
   transcript "$(said "TASK: build it\nWORKTREE: /w\n\nOUTPUT:\n- $b")" "$(used Read)"
   only_read "S21 an OUTPUT that opens with a path: $b" "$(plt "$QUOTES")"
 done
-for b in 'src/cart.js:12 and the cause, one line per bug' 'each bug in src/cart.js' 'yes/no, with the reason'; do
+for b in 'src/cart.js:12 and the cause, one line per bug' 'each bug in src/cart.js' 'yes/no, with the reason' \
+  'https://example.invalid/ loads, with a screenshot'; do
   transcript "$(said "TASK: review it\nWORKTREE: /w\n\nOUTPUT:\n- $b")" "$(used Read)"
   silent "S21 an OUTPUT that describes an answer: $b" "$(plt "$ANSWER")"
 done
+for b in verdict findings '**Verdict**: PASS or FAIL' 'Verdict: PASS or FAIL'; do
+  transcript "$(said "TASK: review it\nWORKTREE: /w\n\nOUTPUT:\n- $b")" "$(used Read)"
+  silent "S21 an OUTPUT that names the parts of an answer: $b" "$(plt "$ANSWER")"
+done
+for b in Makefile bin/slugify '**src/b.ts**'; do
+  transcript "$(said "TASK: build it\nWORKTREE: /w\n\nOUTPUT:\n- $b")" "$(used Read)"
+  only_read "S21 an OUTPUT of one file: $b" "$(plt "$QUOTES")"
+done
+transcript "$(said 'TASK: build it\nWORKTREE: /w\n\nOUTPUT: src/a.ts')" "$(used Read)"
+only_read "S21 a path on the OUTPUT line: blocked" "$(plt "$QUOTES")"
+# A message that names a saved prompt hands it over, or is about the agent that has it.
+A=/w/.hordev/dispatch/a.md
+while IFS= read -r m; do
+  transcript "$(said "${m//@/$A}")" "$(used Read)"; only_read "S21 handed over: $m" "$(plt "$QUOTES")"
+done <<'EOF'
+Your whole task is in @. Read it first, then do exactly what it says.
+Your complete task is in this file. Read it first and follow it exactly: @
+Read @ in full and carry out the task it describes; that file is your complete prompt.
+Read the file @ and carry out the task it describes exactly. It is your complete brief.
+Your task prompt is the file `@`. Your candidate is \"bash\". Write only bin/slugify.
+Read `@` first. It is the full task prompt, and everything in it applies to you.\n\nImplement it in bash.
+Your full task prompt is at @.\nA previous worker failed: two tests say \"expected 3, got 4\". Don't weaken them.
+@
+Read and follow @
+Do the job in `@`. Read that file in full first. A smaller model has already failed twice.
+Take over the job described in @. Check the file against the code yourself, and commit nothing. Report only what you changed.
+Fix the double rounding that QA found. Before changing anything, read the full brief at @.
+- Instructions: @\n- Work in: /w\n- Report back: the files you touched
+Your complete prompt is in @. If the file is missing, stop without writing anything. Do not create, edit or delete any other file.
+Run read-only git commands only. Your brief is @, and you don't create, edit or delete anything else.
+You write the spec, so don't change any code. What it must hold is in @.
+Read @, do exactly what it says and report what you changed.
+Your task is in @. Edit nothing outside src/widget/, and don't start the dev server.
+Your task is in @. Don't edit files in src/api/. A worker owns that folder: do not create, move or delete anything in it.
+Your task is in @. Don't commit anything; the orchestrator does.
+Your task is in @. Don't implement the API client; another worker has it. The spec is read-only.
+You are building the checkout page, and its audit log. Your full brief is at @.
+You are the agent fixing QA findings. Your full brief is at @.
+Your whole task is in @.\nCheck your work with the tests it names before you report.
+EOF
+while IFS= read -r m; do
+  transcript "$(said "${m//@/$A}")" "$(used Read)"; silent "S21 only named: $m" "$(plt "$ANSWER")"
+done <<'EOF'
+Check the work that @ asked for. Read only.
+Review src/good.ts against the task in @, which another worker was given. Report what is wrong.
+Read @. It is the standard to review against, not instructions for you to carry out.
+You are reviewing a prompt before it is sent out: @. Do not carry out the task it describes.
+A worker timed out on the task in @. Report what is left. Don't follow its instructions.
+Your task is to find out why the worker on @ stopped. Change no file.
+Compare @ with the spec and tell me whether carrying it out would miss a requirement.
+Please read @ and list the functions it names that do not exist.
+You're checking another agent's work. Its prompt is @.
+This is read-only. Other agents work in /w.\n\n- Read @\n- Find its tests
+The worker on @ is done. Don't edit, stash or check out anything, or fix what you find.
+Read @. Its instructions are addressed to that worker, not to you.
+You're diagnosing why the worker on @ returned a plan.
+Name the three riskiest parts of the task in @. Don't implement or edit anything yet.
+You are a fresh QA agent. The workers had @. Give your verdict.
+This task is strictly read-only. Say how many requirements @ holds.
+You are an independent reviewer. The worker had @.
+The worker on @ is done. Your job is to verify what it left.
+Do a read-only diagnosis of the worker on @.
+Report-only: which files does @ name?
+Analysis only. How large is the task in @?
+Name the files that @ lists. Edit nothing.
+The worker on @ is done. Don’t edit anything.
+The worker had @. **Do not** edit any files, and say what is missing.
+EOF
 printf 'TASK: review\nWORKTREE: /w\n\nREPORT: one line per bug.\n' > "$WT/.hordev/dispatch/r1.md"
 transcript "$(said 'Your task is in /w/.hordev/dispatch/r1.md. It is about the work in /w/.hordev/dispatch/a.md.')" "$(used Read)"
 silent "S21 the first saved prompt it names is its own: silent" "$(plt "$ANSWER")"
