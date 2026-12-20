@@ -40,6 +40,9 @@ Record `Mode: explore` or `Mode: ship` at the top of every spec (`rapid-spec`):
 
 ## The six stages and who runs what
 
+**Skip a stage only when it is genuinely empty, never to save time.** Each stage
+is already sized for speed.
+
 You are the orchestrator (`opus`). You own the conversation, the Cut,
 dispatching, reconciliation, and applying skill amendments. Skills do not invoke
 each other — you advance the chain as work returns. Dispatched agents cannot see
@@ -51,19 +54,34 @@ this conversation or ask the user anything.
 2. **Design** (`writing-tdds`) — Dispatch one `sonnet` agent with `writing-tdds`
    (plus `writing-tdds/overlays/ship-boundaries.md` in `ship` mode) and the spec path.
    Returns `.hordev/tdds/<feature-name>.md`. Skip only for pure-signature units
-   covered by a contracts file.
+   covered by a contracts file. Name every shared concept before dispatching
+   slices. When one request becomes several parallel specs or TDDs, list each
+   concept, flag, component and decision function that more than one slice
+   reads or writes. Give each one name and one owning slice, and put that list
+   in every slice's prompt. A name an agent invents for a shared thing will
+   differ from its sibling's.
 3. **Cut** (`decomposing-for-hordes`) — You cut the TDD into independent tasks,
    set up one worktree for the track (`isolating-horde-workspaces`), and verify
    Wave 0 before dispatching.
 4. **Swarm** (`dispatching-hordes`, `reconciling-horde-output`) — You save every
    prompt to `.hordev/dispatch/<task>.md`, dispatch `haiku` waves in parallel
    (`sonnet` on bounded judgment or escalated retries), and reconcile seams
-   yourself. Plugin hooks (`subagent-guard.sh`, `subagent-stop.sh`) enforce
-   git, `EnterWorktree`, write-surface, and stub boundaries deterministically.
-5. **Verify** (`horde-qa`) — Dispatch **one fresh `opus` agent** with
-   `horde-qa` (plus relevant `overlays/`), the verbatim request, spec, TDD,
-   assumption ledger, worktree path, and `.hordev/dispatch/`. Independent fresh
-   context eliminates orchestrator confirmation bias and context saturation.
+   yourself. Open the wave with `check-dispatch.sh open` before dispatching
+   (`dispatching-hordes` owns it). The guard and stop gate enforce git,
+   `EnterWorktree`, write-surface, and stub boundaries only while a wave is open.
+5. **Verify** (`horde-qa`) — Close the wave (`check-dispatch.sh close`), then
+   dispatch **one fresh `opus` agent**; while a wave is open the hooks act on
+   every subagent, the verifier included. Give it `horde-qa` (plus relevant
+   `overlays/`), the verbatim request, spec, TDD, assumption ledger, worktree
+   path, and `.hordev/dispatch/`. Independent fresh context eliminates
+   orchestrator confirmation bias and context saturation.
+
+   A run is not done until horde-qa has written its report. Reconcile gates
+   (lint, typecheck, suite, a regression shown to fail without its fix) show
+   the tree agrees with itself; horde-qa asks whether it agrees with the world.
+   Do not write "done", "working" or "complete" to the user, or put gate
+   results under a QA heading, while horde-qa has no report.
+
    If Verify fails, you handle the escalation (`rapid-spec`, `writing-tdds`, or
    fix + fresh re-verify).
 6. **Reflect** (`improving-hordev`) — Dispatch one sonnet agent with the improving-hordev skill text and the run log paths. It appends to ~/.claude/hordev/proposed-amendments.md under a heading naming the project, and edits no skill; you apply or decline what it proposes.
@@ -103,6 +121,11 @@ Set `model` explicitly on every dispatch; never inherit the session default.
 | `writing-tdds`, Reflect, bounded judgment on existing code (removals, scaffolding versions, tone-sensitive copy), escalated worker retry | `sonnet` | Single-agent judgment leverage: TDDs are the unapproved contract every worker builds against; bounded judgment misses slip past tests. |
 | Orchestration (Cut, Dispatch, Reconcile), fresh-context `horde-qa` verifier | `opus` | Architectural decomposition, seam integration, and independent verification carry the highest blast radius. |
 
+A task is sonnet work when you can state its end state in a sentence but cannot
+write a test that fails when it is done tastelessly or on the wrong version. If
+a test could catch the mistake, it is haiku work. If it decides the shape of the
+run, it is yours.
+
 ## Voice
 
 Occasional orcish flavor in conversational output only — one line every few
@@ -134,4 +157,4 @@ TDDs, ledger, run logs, commits, PRs, code, QA findings), **never on bad news**.
 - "I'll run these sequentially / do QA in my own context to save time" → Parallelism and fresh-context QA are the architecture.
 - "I'll use opus for fan-out / haiku for TDDs" → Follow the Model assignment table.
 - "I'll note that lesson for next time" → Log to `.hordev/run-log.md` or it never happened.
-- Using `hordev` in `explore` mode for a trusted, well-specified production plan → Use `ship` mode or `superpowers`.
+- A spec the user already trusts, or a run that wants checkpoints between phases → hordev's speed buys little and costs the checkpoints. That is a superpowers job. Say so. Tell the user before any dispatch.
