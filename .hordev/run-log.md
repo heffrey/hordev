@@ -398,3 +398,41 @@ COST: one-off
 CLASS: green-but-broken
 RULE: Where pipefail is on, the last command of a pipe reads to the end.
 ---
+
+EVENT: The changelog says the stop gate caught 143 of 159 plans. Those were written to a
+bare request. Agents given a prompt in hordev's own form repeat its words BLOCKED and
+NEEDS FROM ORCHESTRATOR in their plans, and the gate lets such a reply go: it sent back
+3 of 32 real ones.
+SKILL: writing-tdds
+COST: systemic (2 times)
+CLASS: green-but-broken
+RULE: A check on what agents write is tested on replies to the prompts the skill writes.
+---
+
+EVENT: The README says the guard looks inside heredocs, and the line that named a heredoc
+given to a shell as a gap is gone. `bash <<'EOF'` around `git commit` is allowed: only a
+substitution in a heredoc is read. It also says dry runs pass, and `git pull --dry-run`
+and six more are refused.
+SKILL: dispatching-hordes
+COST: systemic (3 times)
+CLASS: unchecked-fact
+RULE: Each form a public claim about the guard names has a line in its fixtures.
+---
+
+EVENT: The printed checkpoint runs `cd "$WORKTREE_PATH"` and then `git add .` on a line of
+its own. With the variable unset, or its folder gone, it commits the user's unfinished
+files to the branch they are on. The block's test always sets the variable.
+SKILL: isolating-horde-workspaces
+COST: systemic (2 times)
+CLASS: green-but-broken
+RULE: Test a printed block with its variables unset and with their folders gone.
+---
+
+EVENT: The hooks had been run live only in headless sessions with `acceptEdits`. In auto
+mode an agent reports through a tool call; there a plan went through because it said "no
+compiler check ran", and nothing had shown whether a refused report arrives later.
+SKILL: horde-qa
+COST: systemic (2 times)
+CLASS: green-but-broken
+RULE: Before release, run a hook live in each permission mode and kind of session.
+---

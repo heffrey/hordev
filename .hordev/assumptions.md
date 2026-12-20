@@ -30,7 +30,7 @@ Rationale: The failures on record are agents running git directly and editing fi
 Rejected: Denying Bash redirection, or parsing every construct.
 Blast radius: Medium — one missed write surfaces at reconcile, in `git status`.
 Falsified by: A logged collision that came in through one of the named gaps.
-Checked: second QA pass, 2026-12-20: the gap list was incomplete, and grouped options (`sudo -Hu root`), heredoc bodies and `$((...))` got past it. Both are corrected. `tests/fixtures/guard-denied.tsv` is the list of what it refuses.
+Checked: second QA pass, 2026-12-20: the gap list was incomplete, and grouped options (`sudo -Hu root`), heredoc bodies and `$((...))` got past it. Both are corrected. `tests/fixtures/guard-denied.tsv` is the list of what it refuses. Third pass: a heredoc given to a shell is a gap too, `time { … }` got past it, and seven dry runs were refused. The last two are corrected. No shell reads a heredoc in 9,242 commands from real sessions, so that one stays a gap.
 Status: open
 ---
 
@@ -93,6 +93,18 @@ Rationale: A reader's answer is the work, and it has no edit to show. On 159 pla
 Rejected: A list of agent types to exempt, since readers are dispatched as `general-purpose` too; dropping the transcript check, which takes the catch from 57 to 10 of 62.
 Blast radius: Small — a worker sent back for nothing loses one turn.
 Falsified by: A reader sent back, or a worker whose prompt lists files and whose finished report was lost.
+Checked: third QA pass, 2026-12-20: the figures above come from plans written to a bare request. Of 32 plans by agents that had a prompt in hordev's own form, 3 went back: such a plan repeats the prompt's BLOCKED, NEEDS FROM ORCHESTRATOR and "files changed". Who is a worker stands; how a worker is judged is replaced by HV-019.
+Status: falsified
+---
+
+## HV-019: The stop gate goes by what a worker did before what it says
+
+Decided: The transcript puts a worker in one of three groups. One that edited a file is sent back only for a stock plan phrase with no word for work. One that ran nothing but commands that read (a closed list: `ls`, `grep`, `sed` without `-i`, any `git`) is sent back unless it says nothing needed changing. After any other command, its words decide as in HV-016. In every group a worker that states it is BLOCKED, or a need, may stop; mentioning the words is not stating it.
+Rationale: A plan quotes its prompt, so the words of finished work and of a block are in it. What the agent ran is not a matter of wording.
+Rejected: A longer list of plan phrases; a model as judge, which costs a call at every stop.
+Blast radius: Small — a wrong block costs one turn, because the next stop always goes through.
+Falsified by: A finished worker sent back that had not read only, or a command that writes and is classed as reading.
+Checked: live, 2026-12-20: in auto mode an agent reports through a tool call and the hook runs inside it. A block there refuses the report, the agent works on, and its second report arrives. The same in interactive sessions, for plain agents and for named ones.
 Status: open
 ---
 
