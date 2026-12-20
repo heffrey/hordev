@@ -30,7 +30,8 @@ Saving prompts is load-bearing for two reasons:
    Saved prompts alone arm nothing:
    - `hooks/subagent-guard.sh` (`PreToolUse`) hard-blocks subagents from
      mutating `git` commands, calling `EnterWorktree`, escaping the worktree
-     into the main checkout, or editing files outside declared `OUTPUT` paths.
+     into the main checkout, or editing files outside the wave's `OUTPUT` paths
+     (a sibling's file gets through).
    - `hooks/subagent-stop.sh` (`SubagentStop`) blocks plan-instead-of-code
      replies and unfinished stub markers in files the agent reports touching.
 

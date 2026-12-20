@@ -11,10 +11,11 @@
 # marker is described in lib.sh). It is silent for the main session, for a
 # session with no wave, and when HORDEV_GUARD=off.
 #
-# Known gaps (HV-003): aliases; git started by a script, make or find -exec; git
-# held in a variable; a heredoc piped to a shell; files written through Bash. The
-# guard does not follow cd, so git that writes is refused in a scratch repository
-# too.
+# Known gaps (HV-003): a file that another agent in the same wave owns, because
+# the payload does not say which prompt an agent was given; aliases; git started
+# by a script, make or find -exec; git held in a variable; a heredoc piped to a
+# shell; files written through Bash. The guard does not follow cd, so git that
+# writes is refused in a scratch repository too.
 #
 # Depends on bash 3.2 and POSIX tools only.
 set -uo pipefail
