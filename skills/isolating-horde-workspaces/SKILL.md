@@ -50,9 +50,12 @@ else
   # is not always main. With no remote, the branch checked out now.
   BASE=${USER_BASE:-$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD)} ||
     BASE=$(git symbolic-ref --quiet --short HEAD)
+  # A branch only the remote has needs its full name. Without it git checks out
+  # the user's branch itself, and the run has none of its own.
+  git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || BASE=origin/$BASE
   RUN=$(date +%s)
   HORDE_ROOT="$TOP/.claude/worktrees/horde-$RUN"
-  git worktree add "$HORDE_ROOT" "$BASE" -b "horde/run-$RUN"
+  git worktree add --no-track -b "horde/run-$RUN" "$HORDE_ROOT" "$BASE"
 fi
 cd "$HORDE_ROOT" && git rev-parse --show-toplevel   # prints the horde's worktree
 ```
@@ -87,11 +90,12 @@ Create separate worktrees only when agents will:
 - **Perform destructive or rollback-heavy experiments** (migrations, large deletions, repo rewriting)
 - **Do speculative work you expect to discard** (prove feasibility, then decide)
 
-For each agent needing isolation:
+For each agent needing isolation, from the horde's worktree with its work
+committed, so that HEAD is what the agent should start from:
 
 ```bash
 AGENT_WORKTREE=".claude/worktrees/agent-$AGENT_NAME"
-git worktree add "$AGENT_WORKTREE" "$BASE" -b "horde/agent-$AGENT_NAME"
+git worktree add --no-track -b "horde/agent-$AGENT_NAME" "$AGENT_WORKTREE" HEAD
 ```
 
 Each agent owns its worktree directory and branch. Keep it isolated: do NOT access files across worktrees.
