@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stop gate for hordev workers (SubagentStop). A worker that answers with a plan
-# or an approval request instead of work, or that leaves a stub marker in a file
-# its wave owns, is sent back before control returns to the orchestrator.
+# or an approval request instead of work, that edited nothing and says so by
+# naming nothing it did, or that leaves a stub marker in a file its wave owns, is
+# sent back before control returns to the orchestrator.
 #
 # It acts only while a wave is open for this session (the marker is described in
 # lib.sh) and blocks an agent once: the stop after a block always goes through.
@@ -55,9 +56,13 @@ if grep -qE -e '(^|[^A-Za-z])BLOCKED([^A-Za-z]|$)' \
   exit 0
 fi
 
-# 6. A plan or an approval request is a block unless the message also reports
-#    work. Words that only describe the plan, or say work is undone, are taken out
-#    before the work check.
+# 6. A message that reports no work is a block in two cases: it uses a stock phrase
+#    for a plan or an approval request, or it comes from a worker of this wave whose
+#    transcript holds no edit. The second catches most plans, which rarely use the
+#    phrases. Words that only describe the plan, or say work is undone or still to
+#    come, are taken out before the work check. Reading and verifying come before a
+#    plan, so they are not work; "let me know if" closes many a finished report, so
+#    it counts only beside a word about going ahead.
 CURLY=$'\xe2\x80\x99'
 norm=$(printf '%s' "$msg" | sed "s/$CURLY/'/g" | tr 'A-Z' 'a-z')
 is_plan=""
@@ -67,21 +72,40 @@ if grep -qE -e '(^|[^a-z])(here is|here'"'"'s|here are|below is|this is)[[:space
   -e 'do you want me to' \
   -e '(ready|waiting|awaiting|await)( for)?( your)? (approval|sign-?off|go-?ahead|confirmation)' \
   -e '^[[:space:]]*#*[[:space:]]*([a-z-]+[[:space:]]+){0,2}plan:?[[:space:]]*$' \
-  -e 'let me know (if|when|whether|and)' <<< "$norm"; then
+  -e '(^|[^a-z])ready to (implement|proceed|start|begin)([^a-z]|$)' \
+  -e 'please (confirm|approve)([^a-z]|$)' \
+  -e 'let me know (if|when|whether|and)[^.?!]{0,100}(plan|approach|proceed|go ahead|start|begin|implement|continue)' <<< "$norm"; then
   is_plan=1
 fi
 
-W='(implemented|wrote|written|created|added|updated|fixed|refactored|renamed|removed|ran|passed|passing|passes|verified|built)'
+W='(implemented|wrote|written|rewrote|rewritten|created|added|updated|modified|changed|replaced|extended|fixed|refactored|renamed|moved|removed|deleted|ran|passed|passing|passes|built|done|finished|completed)'
 rest=$(sed -E \
-  -e "s/(to be|will be|would be|should be|must be|can be|not|n't|never|nothing)( [a-z]+){0,2} $W/ /g" \
+  -e "s/(to be|will be|would be|should be|must be|can be|not|n't|never|nothing|no files?|no code)( [a-z]+){0,2} $W/ /g" \
+  -e "s/(once|when|after|until|before)( [a-z'-]+){0,6} $W/ /g" \
+  -e 's/(is|are|being|gets?)( [a-z]+){0,1} (replaced|moved|changed|modified|extended|updated|added|removed|deleted|renamed|rewritten)/ /g' \
   -e "s/$W( up)?( [a-z-]+){0,4} (plan|proposal|outline|design|approach|breakdown)/ /g" \
   -e "s/(plan|proposal|outline|design|approach|breakdown)( [a-z-]+){0,3} $W/ /g" <<< "$norm")
 
-if [ -n "$is_plan" ] && ! grep -qE \
+# idle_worker: this agent was given one of the wave's prompts and edited no file. A
+# file it wrote through Bash does not show here; its report does.
+idle_worker() {
+  local t
+  t=$(field agent_transcript_path)
+  case "$t" in '~/'*) t=$HOME/${t#??} ;; esac
+  [ -n "$t" ] && [ -r "$t" ] || return 1
+  grep -qE 'WORKTREE:|\.hordev/dispatch/' "$t" || return 1
+  ! grep -qE '"id":"[^"]*","name":"(Write|Edit|MultiEdit|NotebookEdit)"' "$t"
+}
+
+if ! grep -qE \
   -e "(^|[^a-z])$W([^a-z]|\$)" \
   -e '[0-9]+[[:space:]]*/[[:space:]]*[0-9]+[[:space:]]*(tests?[[:space:]]*)?(pass|passed|passing)' \
+  -e '(^|[^0-9])0 (failures|failed|errors)' \
+  -e '(tests?|suite|checks?)( [a-z]+){0,2} green' \
   -e 'exit (status |code )?0' <<< "$rest"; then
-  block "hordev: you returned a plan or asked for approval instead of doing the work. Make the changes in your OUTPUT, run the verification command and report what changed with its raw output. If you cannot, report BLOCKED with the reason."
+  redo="Make the changes in your OUTPUT, run the verification command and report what changed with its raw output. If you cannot, report BLOCKED with the reason."
+  [ -n "$is_plan" ] && block "hordev: you returned a plan or asked for approval instead of doing the work. $redo"
+  idle_worker && block "hordev: you edited no file, and your report names nothing you did. $redo If nothing needed changing, say why and stop again."
 fi
 
 # 7. A path the message names counts when a wave root owns it and it is a
@@ -103,7 +127,9 @@ named_paths() {
   '
 }
 
-STUB='NotImplementedError|FIXME|TODO:[[:space:]]*(implement|fill|finish)|(#|//)[[:space:]]*stub([^A-Za-z]|$)|throw new Error\([^)]*[Nn]ot [Ii]mplemented'
+STUB='NotImplementedError|FIXME|TODO:[[:space:]]*(implement|fill|finish)|TODO[[:space:]]+(implement|fill|finish)([^A-Za-z]|$)'
+STUB="$STUB"'|(#|//)[[:space:]]*stub([^A-Za-z]|$)|throw new Error\([^)]*[Nn]ot [Ii]mplemented'
+STUB="$STUB"'|(todo|unimplemented)!\(|(panic|fatalError)\([^)]*([Nn]ot [Ii]mplemented|[Uu]nimplemented|TODO)'
 stubs=""
 while IFS= read -r root; do
   surfaces=$(wave_surfaces "$root")

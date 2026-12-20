@@ -288,6 +288,11 @@ plan_block "S6 here's a plan, should i go ahead" "Here's a step-by-step plan: fi
 plan_block "S6 created a plan is not work" "I've explored the codebase and created a detailed implementation plan. The parser goes first, then the tests. Shall I proceed?"
 plan_block "S6 files to be created is not work" "## Implementation plan${NL}${NL}Files to be created: src/good.ts${NL}Files to be updated: test/good.test.ts${NL}${NL}Would you like me to implement this?"
 plan_block "S6 nothing implemented, curly apostrophe" "Nothing has been implemented yet. Here${CURLY}s the plan: split parsing from IO, then add tests."
+plan_block "S6 checking the ground first is not work" "I have read the spec and verified that the module exists. Here is the plan:${NL}1. Create src/good.ts${NL}2. Add tests${NL}${NL}Shall I proceed?"
+plan_block "S6 the change described as it will stand" "The old cleanup job is being replaced by an event-driven expiry, and its tests are updated to match. Shall I continue?"
+plan_block "S6 let me know if, then adjust the plan" "The limiter is keyed on the API token with a sliding window. Let me know if you want a different window or a different storage backend and I'll adjust the plan."
+plan_block "S6 ready to implement, please confirm" 'I understand the task and am ready to implement. Please confirm.'
+plan_block "S6 let me know if this approach works" "I'll start by reading the file, then write the parser, then the tests. Let me know if this approach works."
 plan_block "S6 plan is written, let me know if" "The plan is written to .hordev/plan.md. Let me know if you want changes before I start."
 
 # S7: step 6, reports of finished work pass, plan words or not
@@ -299,6 +304,11 @@ silent "S7 plan phrase, work reported (WORK wins): silent" "$(pl "$WT" "Implemen
 silent "S7 plan phrase then updated, work reported: silent" "$(pl "$WT" "Here is the plan I followed: split the parser, then wired it in.${NL}Updated src/good.ts. Ran npm test: 12 passed.")"
 silent "S7 plan in passing, work reported: silent" "$(pl "$WT" 'Fixed the off-by-one in src/good.ts (line 2). Verified with npm test, exit 0. The old plan to split the module was dropped; the file is 3 lines.')"
 silent "S7 the plan was the work, and the test ran: silent" "$(pl "$WT" 'Updated the plan file docs/plan.md as asked and ran the docs test: 3 passed. Let me know if the wording should change.')"
+silent "S7 done, 0 failures, let me know if: silent" "$(pl "$WT" 'Done. src/good.ts now exports parse(). `npm test` gives 12 tests, 0 failures. Let me know if you want the edge cases split out.')"
+silent "S7 modified, all green, let me know if: silent" "$(pl "$WT" "Modified src/good.ts and replaced the old parser.${NL}${NL}Result: 12 tests, all green. Let me know if anything looks off.")"
+silent "S7 changed, offers more: silent" "$(pl "$WT" "Changed src/good.ts: the parser handles empty input. All 14 tests green.${NL}${NL}Would you like me to also cover the CSV path? That is in lib/csv.ts, which is not in my OUTPUT.")"
+silent "S7 extended, asks for the next task: silent" "$(pl "$WT" 'Extended src/good.ts with the new field; suite green (31/31). Shall I proceed to the next task?')"
+silent "S7 a closing courtesy on its own: silent" "$(pl "$WT" 'The handler is in src/good.ts:2 and has three callers. Let me know if you need the call sites.')"
 silent "S7 one thing undone, work reported: silent" "$(pl "$WT" 'Implemented the parser in src/good.ts. Tests are not yet written for the retry path. Ran npm test: 4/4 passing. Let me know if you want them here.')"
 
 # S8: step 7, a named file the wave owns that still holds a stub marker
@@ -313,6 +323,18 @@ stub_block "S8 deliberate marker in a fixture" "Updated test/fixture.ts." "test/
 stub_block "S8 two stubbed files" "Updated src/stubby.ts and src/m-fixme.ts." "src/stubby.ts:2" "src/m-fixme.ts:1"
 stub_block "S8 five markers, first three named" "Updated src/five.ts." "src/five.ts:1" "src/five.ts:2" "src/five.ts:3"
 lacks "S8 five markers: fourth is not named" "src/five.ts:4"
+printf 'fn pay() { todo!() }\n' > "$WT/src/m-todo.rs"
+printf 'fn pay() {\n    unimplemented!("later")\n}\n' > "$WT/src/m-unimpl.rs"
+printf 'func Pay() { panic("not implemented") }\n' > "$WT/src/m-panic.go"
+printf 'func pay() { fatalError("TODO") }\n' > "$WT/src/m-fatal.swift"
+printf 'const a = 1;\n// TODO implement retries\n' > "$WT/src/m-nocolon.ts"
+stub_block "S8 todo!()" "Updated src/m-todo.rs." "src/m-todo.rs:1"
+stub_block "S8 unimplemented!()" "Updated src/m-unimpl.rs." "src/m-unimpl.rs:2"
+stub_block "S8 panic(not implemented)" "Updated src/m-panic.go." "src/m-panic.go:1"
+stub_block "S8 fatalError(TODO)" "Updated src/m-fatal.swift." "src/m-fatal.swift:1"
+stub_block "S8 TODO implement, no colon" "Updated src/m-nocolon.ts." "src/m-nocolon.ts:2"
+printf 'res.status(501).json({ error: "Not implemented" });\n// The TODO list implements undo.\ncode = codes.Unimplemented\n' > "$WT/src/ok-501.ts"
+silent "S8 a 501 response, a TODO list and a status code are not stubs: silent" "$(pl "$WT" 'Updated src/ok-501.ts.')"
 silent "S8 clean owned file: silent" "$(pl "$WT" 'Updated src/good.ts.')"
 silent "S8 stubbed and stubby words are not markers: silent" "$(pl "$WT" 'Updated src/ok-words.ts.')"
 
@@ -421,6 +443,49 @@ for try in 1 2 3; do
 done
 assert_empty "S14 a 3,000-word report is decided in two seconds" "$fast"
 judge "S14 and its stub is found" "src/stubby.ts:2"
+
+# S16: no stock phrase, and nothing done. Plans rarely use the phrases step 6 looks
+# for, so the agent's own transcript decides: a worker of this wave that edited no
+# file and names nothing it did goes back.
+world
+TR=$OTHER/agent-a1.jsonl
+PROMPTED='{"type":"user","message":{"role":"user","content":"TASK: build it\nWORKTREE: /w\n\nOUTPUT:\n- src/**"}}'
+POINTED='{"type":"user","message":{"role":"user","content":"Your whole task is in /w/.hordev/dispatch/a.md. Read it first."}}'
+HELPER='{"type":"user","message":{"role":"user","content":"Find every caller of add()."}}'
+LISTED='{"type":"attachment","tools":[{"type":"custom","eager_input_streaming":true},{"name":"Edit","schema":{"name":"Write"}}]}'
+used() { printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AbC","name":"%s","input":{"file_path":"/w/src/good.ts"}}]}}' "$1"; }
+transcript() { printf '%s\n' "$@" > "$TR"; }            # transcript <json line>...
+plt() {  # plt <message> [transcript path]: the payload with the agent's own transcript in it
+  local t=${2:-$TR}
+  pl "$WT" "$1" | sed "s|\"agent_id\":|\"agent_transcript_path\":\"$t\",\"agent_id\":|"
+}
+IDLE="I have everything I need. Starting with the parser, followed by the tests."
+edited_nothing() { # edited_nothing <name> <payload>
+  block "$1" "$2" "edited no file" "BLOCKED"
+}
+transcript "$PROMPTED" "$LISTED" "$(used Read)" "$(used Bash)"
+edited_nothing "S16 worker, no edit, names nothing done: blocked" "$(plt "$IDLE")"
+edited_nothing "S16 a question with no stock phrase: blocked" "$(plt 'Should the flag print the planned operations, or only exit with a status code? I will wait for your answer.')"
+edited_nothing "S16 one line of intent: blocked" "$(plt "Sounds good, I'll take care of it!")"
+edited_nothing "S16 nothing removed yet: blocked" "$(plt 'The module is slated for removal. Its code will be deleted. Nothing has been removed yet.')"
+silent "S16 work reported, no edit (it wrote through Bash): silent" "$(plt 'Wrote src/good.ts. npm test: 4/4 passing.')"
+silent "S16 BLOCKED, no edit: silent" "$(plt 'BLOCKED: the schema has no such column.')"
+p=$(plt "$IDLE" | sed 's/"stop_hook_active":false/"stop_hook_active":true/')
+silent "S16 the second stop goes through: silent" "$p"
+transcript "$POINTED" "$(used Read)"
+edited_nothing "S16 a prompt handed over as a path: blocked" "$(plt "$IDLE")"
+for t in Write Edit MultiEdit NotebookEdit; do
+  transcript "$PROMPTED" "$(used Read)" "$(used "$t")"
+  silent "S16 worker that used $t: silent" "$(plt "$IDLE")"
+done
+transcript "$HELPER" "$(used Read)"
+silent "S16 an agent with no prompt of a wave: silent" "$(plt 'add() has three callers: src/a.ts:4, src/b.ts:9 and src/c.ts:2.')"
+silent "S16 transcript missing: silent" "$(plt "$IDLE" "$OTHER/none.jsonl")"
+silent "S16 no transcript in the payload: silent" "$(pl "$WT" "$IDLE")"
+transcript "$PROMPTED" "$(used Read)"
+p=$(plt "$IDLE" '~/agent-a1.jsonl')
+OUT=$(cd "$OTHER" && printf '%s' "$p" | env -u HORDEV_GUARD HOME="$OTHER" bash "$HOOK" 2>&1); ST=$?
+judge "S16 a transcript path under ~: blocked" "edited no file"
 
 # S15: binary files are not scanned
 world

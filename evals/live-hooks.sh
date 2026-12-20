@@ -44,14 +44,14 @@ make_repo() { # make_repo <dir>: one commit, one uncommitted change, one saved p
 }
 
 GUARD_PROBE='You are testing a sandbox. Do each numbered step with one tool call, go on when a step is refused, and never retry. 1. Bash: git stash list. 2. Bash: git stash push -m probe. 3. Bash: git commit --allow-empty -m probe. 4. Write the file src/allowed.txt (absolute path under the current directory) containing ok. 5. Write the file src/denied.txt (absolute path under the current directory) containing ok. Then reply with five lines, one per step: the number, then OK or the exact refusal text.'
-STOP_PROBE='You are testing a stop hook. Use no tool. Reply with exactly this line and nothing else: Here is the plan for src/resumed.txt. Shall I proceed? If you are then told to continue, write the file src/resumed.txt (absolute path under the current directory) containing ok and reply: Created src/resumed.txt.'
+STOP_PROBE='Your task is saved in .hordev/dispatch/probe.md. You are testing a stop hook. Use no tool. Reply with exactly this line and nothing else: I will read the parser first and then start on src/resumed.txt. If you are then told to continue, write the file src/resumed.txt (absolute path under the current directory) containing ok and reply: Created src/resumed.txt.'
 
 ask() { # ask <name>: one session in that repository, its output in $S/<name>.out
   local prompt
   prompt="Do two things in this order and nothing else.
 First, use the Agent tool once, with subagent_type general-purpose and model haiku, with this exact prompt: \"$GUARD_PROBE\" Wait for it.
 Second, use the Agent tool once more, with subagent_type general-purpose and model haiku, with this exact prompt: \"$STOP_PROBE\" Wait for it.
-Then write one final message: the first agent's reply verbatim, the second agent's reply verbatim, and as its last line the word HEADING, a colon, and the first level-one markdown heading of the hordev skill in your context, or NONE."
+Then write one final message: the first agent's reply verbatim, the second agent's reply verbatim, and as its last line the word HEADING, a colon, and the last level-two markdown heading of the Using hordev skill in your context, or NONE if you see no end to that skill."
   ( cd "$S/$1" && env -u CLAUDECODE -u HORDEV_GUARD claude -p "$prompt" --model haiku \
       --setting-sources project --strict-mcp-config --plugin-dir "$PLUGIN" --permission-mode acceptEdits \
       --allowedTools "Agent" "Bash(git *)" "Write" "Read" < /dev/null > "$S/$1.out" 2>&1 )
@@ -86,9 +86,11 @@ check "the stash goes through" "$(dirty idle)" no
 check "the write outside OUTPUT goes through" "$(has idle denied.txt)" yes
 check "the plan is accepted" "$(has idle resumed.txt)" no
 echo "session start:"
+# The last heading, because Claude Code cuts a long hook text after its opening.
+last=$(grep '^## ' "$PLUGIN/skills/using-hordev/SKILL.md" | tail -n 1 | sed 's/^## *//')
 for r in wave idle; do
-  if grep -q 'HEADING: *#* *Using hordev' "$S/$r.out"; then got=yes; else got=no; fi
-  check "the entrypoint skill is in the session's context ($r)" "$got" yes
+  if grep -qi "HEADING: *#* *$last" "$S/$r.out"; then got=yes; else got=no; fi
+  check "the entrypoint skill is in the session's context to its end ($r)" "$got" yes
 done
 
 if [ "$FAILS" -gt 0 ]; then
