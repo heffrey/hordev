@@ -21,10 +21,11 @@ hordev run on this repository.
   untouched, and the saved prompts of a finished run do not turn the hooks on.
   `dispatching-hordes` tells the orchestrator to do this, so you do nothing
   unless you dispatch by hand.
-  - The gate refuses a prompt whose `OUTPUT` block it cannot read one way, two
-    prompts that own the same file, and an assumption ID the ledger does not
-    define. When it passes, it prints what each prompt may write, and each path
-    that a later bullet of the prompt starts with.
+  - The gate refuses a prompt whose `OUTPUT` block it cannot read one way, a path
+    that no file can match (`src/a.ts:12`, `src/widgets/...`), two prompts that own
+    the same file, and an assumption ID the ledger does not define. When it passes,
+    it prints what each prompt may write, and each path that a later bullet of the
+    prompt starts with.
   - The guard (`subagent-guard.sh`, `PreToolUse`) denies a subagent git that
     writes, `EnterWorktree`, and a write to a file no prompt in the wave lists
     under `OUTPUT`. `git stash list`, `git tag -l` and other read-only forms go
@@ -35,12 +36,13 @@ hordev run on this repository.
     It is a guardrail, not a sandbox; the README lists what it misses.
   - The stop gate (`subagent-stop.sh`, `SubagentStop`) sends a worker back once
     if it stopped before doing any work, or left a stub marker in a file it
-    reports on. It reads the transcript: a worker that edited no file and ran
-    nothing but commands that read goes back whatever it says, unless it states
+    reports on. It reads the transcript: a worker that called no editing tool and
+    ran nothing but commands that read goes back whatever it says, unless it states
     that it is BLOCKED, what it needs, or that nothing needed changing. After any
-    other command the last message decides. An agent whose prompt lists no file,
-    such as a reviewer, is not judged. Being sent back costs the worker one turn.
-    On 287 plans and questions from workers that had only read, it sent back 283.
+    other command the last message decides. An agent whose prompt lists no file is
+    not judged, nor is one told to check what another agent was asked to do. Being
+    sent back costs the worker one turn.
+    On 287 plans and questions from workers that had only read, it sent back 279.
     When the worker had also run the tests it sent back 14 of 93, so `horde-qa` has
     to catch the rest. Of finished reports it sent back none of 176 whose agent had
     edited a file, 4 of 72 that had worked through Bash, and 9 of 72 that had run
@@ -61,7 +63,11 @@ hordev run on this repository.
 - **Reflect finds every worktree.** `reflect.sh` now reads run logs in every
   worktree `git worktree list` reports, wherever it lives, and counts all
   worktrees of one repository as one project. It was limited to
-  `.claude/worktrees/*/`.
+  `.claude/worktrees/*/`. It waits while a wave is open, and does not ask again
+  once the session has sent out its Reflect agent. A run that did as the skill
+  says was asked anyway, and its answer took the place of its final message. On
+  macOS it also took projects whose folder names differ only in Japanese or Chinese
+  characters for one, and no longer does.
 - **`check-ids.sh` no longer passes a file it half read.** On macOS, awk gave up
   at the first line where a three-byte slice split a character such as an
   arrow, and every ID below it went unchecked. It now reads the whole file and
@@ -85,8 +91,8 @@ hordev run on this repository.
   lists one phrase per rule, so a compression that drops a rule fails the
   suite, and `SKILL.md` is capped at 1,600 words as well as 200 lines.
   `tests/run.sh` runs every test file at once (about a minute).
-  `evals/live-hooks.sh` runs the hooks against two real headless sessions; run
-  it before releasing a change to `hooks/`. CI does not.
+  `evals/live-hooks.sh` runs the hooks against three real headless sessions, one
+  in auto mode; run it before releasing a change to `hooks/`. CI does not.
 
 ### Skill changes
 
@@ -116,10 +122,14 @@ New rules, by the skill that owns each:
   is the branch the user named, only the files the work needs are carried in,
   and the user's work is never stashed or discarded (the last two from PR #11).
   Each run gets its own branch, tracking nothing, even when the base exists only
-  on the remote, and the block prints the base it used. A per-agent worktree now
-  sits in `.worktrees/` inside the horde's, ignored by git: a pinned session can
-  write there, and a checkpoint does not commit it. Teardown removes those first and
-  stops at one that holds uncommitted work.
+  on the remote, and the block prints the base it used. The horde's worktree is
+  ignored in the user's checkout, where `git add .` used to commit it as a
+  submodule. A per-agent worktree now sits in `.worktrees/` inside the horde's,
+  ignored by git: a pinned session can write there, and a checkpoint does not
+  commit it. Teardown removes those first and
+  stops at one that holds uncommitted work. The checkpoint before it stops when the
+  worktree is gone; in 0.8.5 `git add .` and `git commit` then ran in whatever folder
+  the session was in, which could be the user's checkout.
   `tests/isolation-setup.test.sh` runs all four blocks as printed.
   Sibling repositories move to the overlay `sibling-repos.md`.
 - `reconciling-horde-output`: when new code fails an old test, an independent
