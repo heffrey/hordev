@@ -85,7 +85,7 @@ hordev run on this repository.
   codes. Breaking one needs a major version. Skill wording, overlays, hook
   internals and evals are not promised.
 - **Evals and tests.** `evals/scenarios/<skill>.md` replaces `evals/scenarios.md`:
-  83 scenarios, one file per skill, each able to require several patterns,
+  86 scenarios, one file per skill, each able to require several patterns,
   forbid others and load an overlay. `evals/run-evals.sh` takes
   `[--dry-run] [--skills <dir>] [--jobs <n>] [filter]`. `tests/skill-anchors.txt`
   lists one phrase per rule, so a compression that drops a rule fails the
@@ -140,13 +140,18 @@ New rules, by the skill that owns each:
 - `horde-qa`: check where the code runs and mirror CI and the full build; diff
   against the default branch as fetched now; trace every instruction, module,
   Protocol, computed field and interface the spec names back to source. The
-  instructions that 0.9.0's compression had dropped are back. New overlays
+  instructions that 0.9.0's compression had dropped are back. QA ends: one fresh
+  pass over the fixes, and after that only a blocker is fixed before handover. New
+  overlays
   `mobile-native.md`, `pr-merge-gate.md` and `web-deploy.md`.
 - `debugging-in-a-horde`: an automated browser is not a boundary. Two statistics
   (70% of bugs at seams, seam bugs 7 to 1) are gone: no run log supports them.
 - `using-hordev`: a run is not done until horde-qa has written its report; shared
   concepts get one name and one owning slice before parallel slices go out; a
-  spec the user already trusts is named as a superpowers job.
+  spec the user already trusts is named as a superpowers job; a prompt gives the
+  end state that parallel tasks reach, not a count a sibling is changing.
+- `writing-hordev-skills`: an eval scenario asks for a closed answer where it can,
+  and a changed pattern is tried on wrong answers too.
 - `horde-status`: `horde-qa: NOT RUN` leads the report when a run reconciled with
   no QA report.
 - `assumption-ledger`: an entry that hands work to QA is listed in the QA plan
