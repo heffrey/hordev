@@ -47,7 +47,7 @@ if [ "$(git rev-parse --path-format=absolute --git-dir)" != \
   HORDE_ROOT=$TOP   # already pinned: this is the horde's worktree
 else
   # Use the base branch the user named. Otherwise the remote's default, which
-  # is not always main. With no remote, the branch checked out now.
+  # is not always main. If origin names none, the branch checked out now.
   BASE=${USER_BASE:-$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD)} ||
     BASE=$(git symbolic-ref --quiet --short HEAD)
   # A branch only the remote has needs its full name. Without it git checks out
@@ -55,7 +55,8 @@ else
   git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || BASE=origin/$BASE
   RUN=$(date +%s)
   HORDE_ROOT="$TOP/.claude/worktrees/horde-$RUN"
-  git worktree add --no-track -b "horde/run-$RUN" "$HORDE_ROOT" "$BASE"
+  git worktree add --no-track -b "horde/run-$RUN" "$HORDE_ROOT" "$BASE" &&
+    echo "base: $BASE"   # say so if it is not the one the work belongs on
 fi
 cd "$HORDE_ROOT" && git rev-parse --show-toplevel   # prints the horde's worktree
 ```
@@ -94,8 +95,14 @@ For each agent needing isolation, from the horde's worktree with its work
 committed, so that HEAD is what the agent should start from:
 
 ```bash
-AGENT_WORKTREE=".claude/worktrees/agent-$AGENT_NAME"
+# Inside the horde's worktree, because a pinned session may write nowhere else,
+# but not under .claude/ there, where Claude Code asks before each write. The
+# .gitignore keeps the agents' worktrees out of the horde's own commits.
+AGENTS=$(git rev-parse --show-toplevel)/.worktrees
+mkdir -p "$AGENTS" && echo '*' > "$AGENTS/.gitignore"
+AGENT_WORKTREE=$AGENTS/agent-$AGENT_NAME
 git worktree add --no-track -b "horde/agent-$AGENT_NAME" "$AGENT_WORKTREE" HEAD
+echo "$AGENT_WORKTREE"
 ```
 
 Each agent owns its worktree directory and branch. Keep it isolated: do NOT access files across worktrees.
@@ -131,35 +138,25 @@ Ownership does not prevent these:
 
 ## Cleanup Policy
 
-**Before the horde is removed**, every worktree must be safe to delete:
-- All work is committed to its branch.
-- No uncommitted changes.
-- No local state (running servers, open files).
+**Before the horde is removed**, every worktree must be safe to delete: work
+committed to its branch, nothing uncommitted, no running servers or open files.
+`git worktree list` names them all. If one holds uncommitted work, the
+orchestrator — never an agent — checkpoints it:
 
 ```bash
-# Check all worktrees
-git worktree list
-
-# For each worktree, verify
 cd "$WORKTREE_PATH"
-git status  # Must be clean
-git log --oneline -5  # Verify commits exist
-
-# Tear down after horde-qa passes
-git worktree remove "$HORDE_ROOT"           # Shared worktree
-git worktree remove "$AGENT_WORKTREE_1"     # Per-agent worktrees if used
-git worktree remove "$AGENT_WORKTREE_2"
-# ... etc
+git add . && git commit -m "Horde checkpoint: $TASK_ID"
+git status --short    # prints nothing once the tree is clean
+git log --oneline -1  # the commit that holds the work
 ```
 
-If a worktree has uncommitted work and you cannot lose it, the orchestrator —
-never an agent — checkpoints it:
+Tear down after `horde-qa` passes, from the user's checkout. The agents' worktrees
+go first, because they are inside the horde's:
+
 ```bash
-cd "$WORKTREE_PATH"
-git add .
-git commit -m "Horde checkpoint: $TASK_ID"
-git log --oneline -1  # Note the SHA
-# Then safe to remove
+git worktree remove "$AGENT_WORKTREE_1"   # per-agent worktrees, if used
+git worktree remove "$AGENT_WORKTREE_2"
+git worktree remove "$HORDE_ROOT"         # not if this session is pinned to it
 ```
 
 ## Critical Rules
