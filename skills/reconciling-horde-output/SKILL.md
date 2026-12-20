@@ -23,6 +23,7 @@ Parallel authorship fails in predictable ways. Detect them in order of cost
 | **Divergent seams** | Agent A expects `error: Exception`, Agent B raises `CustomError` | Silent failures at boundaries |
 | **Naming drift** | Agent wrote `parse_config()`, TDD expects `parse_configuration()` | Tests fail, needs renaming |
 | **Swallowed errors** | `except Exception: pass`, missing validation | Worse than failure — silent bugs |
+| **Ownership shim** | `__eq__` on a foreign type; `hasattr` or signature inspection; try-new-except-old; a default that keeps the old path | Silent: the old path stays reachable and every old test passes. Remove it and edit the file the agent could not. Ownership coordinates the horde; it never outranks the artifact. |
 
 ## Reconciliation order
 
@@ -34,17 +35,27 @@ the rest (e.g., if build fails, fix and retest before moving on).
    break is at a seam — note it.
 
    "Build" means the build that ships: the framework's production build, the
-   app bundler, the release configuration. Typecheck plus tests is not it.
-   Lint rules, module resolution and signing run only there, and each has
-   passed tsc and the suite while the real build failed: a React Compiler lint
-   error inside `opennextjs-cloudflare build`, Node-style `.js` import
-   extensions that Metro could not resolve, a debug dylib left unsigned on a
-   device build. Restart any bundler with its cache cleared after the horde
-   adds files. The same gate applies to a scaffold the orchestrator writes
-   before a race: build it before copying it into candidates.
+   app bundler, the release configuration. Typecheck plus tests is not it;
+   lint rules, module resolution and signing run only there (a React Compiler
+   lint error passed tsc and the suite). Restart any bundler with its cache
+   cleared after the horde adds files. The same gate applies to a scaffold the
+   orchestrator writes before a race: build it before copying it into
+   candidates.
+
+   Lint every changed file at each wave. Not only at the final build:
+   framework lint (hook rules, purity) runs only in lint or the real build,
+   and a failure found after four waves is spread across all of them. The
+   full build stays the final gate.
 
    Gate on exit codes, never on grepping output. ANSI colour split
    `error TS` and let a syntax error pass as clean.
+
+   A test that fails against new code is evidence about the code. Before
+   editing either side, settle which matches reality from an independent
+   source: the provider's live response, its docs quoted, stored production
+   rows. A ledger entry or the parser does not count; they came from the pass
+   that may have written the bug. Changing the fake to match the parser can
+   never find a wrong parser.
 
 2. **Check seams first** — Inspect the interfaces between agents' files before
    reading bodies. Look for:
@@ -80,6 +91,7 @@ the rest (e.g., if build fails, fix and retest before moving on).
 | One seam misaligned, both agents' code is good otherwise | Fix the interface agreement locally |
 | Agent stubbed an entire module or key function | Re-dispatch a fresh agent for that function |
 | Duplicated helper, small and obvious | Pick one, delete the other, verify imports |
+| Ownership shim (see table) | Remove it and edit the file yourself |
 | Style/naming inconsistency only | Fix in place — do not re-dispatch for lint |
 | Logic error that spans an agent's work and breaks TDD | Re-dispatch a fresh `sonnet` agent (cascade escalation) on the specific failed test |
 
@@ -134,6 +146,10 @@ When reconciliation is complete:
 - Seams are aligned.
 - No stubs remain.
 - Naming matches the TDD.
+
+Close the wave first (`check-dispatch.sh close`) and make the checkpoint
+commit; `dispatching-hordes` owns both. Until the wave is closed, the guard and
+the stop gate act on the verifier too. Then launch the next wave or dispatch QA.
 
 **Do not deploy.** Dispatch a fresh `opus` agent for `horde-qa` (`using-hordev`),
 which verifies the verbatim request, full suite, real runtime, and assumptions
