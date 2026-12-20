@@ -23,17 +23,25 @@ hordev run on this repository.
   unless you dispatch by hand.
   - The guard (`subagent-guard.sh`, `PreToolUse`) denies a subagent git that
     writes, `EnterWorktree`, and a write to a file no prompt in the wave lists
-    under `OUTPUT`. `git fetch`, `git stash list`, `git tag -l` and other
-    read-only forms go through. It reads commands as a shell does, so `bash -c`,
-    `$(...)`, `xargs` and `sudo` do not get past it. It is a guardrail, not a
-    sandbox; the README lists what it misses.
+    under `OUTPUT`. `git stash list`, `git tag -l` and other read-only forms go
+    through, and so does a `git fetch` that writes no local branch. It reads
+    commands as a shell does, so `bash -c`, `$(...)`, `xargs` and `sudo` do not
+    get past it. It is a guardrail, not a sandbox; the README lists what it
+    misses.
   - The stop gate (`subagent-stop.sh`, `SubagentStop`) sends a worker back once
-    if it replied with a plan or an approval request, or left a stub marker in a
-    file it reports on. `NEEDS FROM ORCHESTRATOR: none` does not exempt a
-    report; only a real request does.
+    if it replied with a plan or a question instead of work, or left a stub
+    marker in a file it reports on. `NEEDS FROM ORCHESTRATOR: none` does not
+    exempt a report; only a real request does. It reads the worker's last
+    message and looks for an edit in its transcript. On 62 plan-like replies
+    written by two models it caught 57, and it sent back none of 55 finished
+    reports.
   - `HORDEV_GUARD=off` turns both off. It is the only value.
 - **Session start.** `session-start.sh` takes 0.02 s on macOS with Bash
   3.2, down from 5.6 s, by escaping the skill line by line (from PR #11).
+- **The whole entrypoint skill arrives.** Claude Code cuts a hook's text at
+  10,000 characters and shows the model the first 2,000. In 0.8.5 `using-hordev`
+  was 13,400, so a session saw its opening and a file path. It is now under the
+  cap, and the suite fails if it grows past it.
 - **The Stop hook is cheap.** `reflect.sh` no longer recounts failures across
   every indexed run log on every turn. It keeps a checksum of what the count
   depends on in `~/.claude/hordev/counted` and recounts only when that changes.
@@ -60,7 +68,7 @@ hordev run on this repository.
   codes. Breaking one needs a major version. Skill wording, overlays, hook
   internals and evals are not promised.
 - **Evals and tests.** `evals/scenarios/<skill>.md` replaces `evals/scenarios.md`:
-  79 scenarios, one file per skill, each able to require several patterns,
+  83 scenarios, one file per skill, each able to require several patterns,
   forbid others and load an overlay. `evals/run-evals.sh` takes
   `[--dry-run] [--skills <dir>] [--jobs <n>] [filter]`. `tests/skill-anchors.txt`
   lists one phrase per rule, so a compression that drops a rule fails the
@@ -96,6 +104,8 @@ New rules, by the skill that owns each:
   already in instead of adding a second one whose writes are refused; the base
   is the branch the user named, only the files the work needs are carried in,
   and the user's work is never stashed or discarded (the last two from PR #11).
+  Each run gets its own branch, tracking nothing, even when the base exists only
+  on the remote. `tests/isolation-setup.test.sh` runs the block as printed.
   Sibling repositories move to the overlay `sibling-repos.md`.
 - `reconciling-horde-output`: when new code fails an old test, an independent
   source says which is wrong; lint runs at every wave; a shim written to

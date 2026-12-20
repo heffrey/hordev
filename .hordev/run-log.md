@@ -246,3 +246,62 @@ COST: one-off
 CLASS: tdd-defect
 RULE: A fixture is a copy, never a file the project keeps writing to.
 ---
+
+EVENT: The worktree setup block put the horde on the user's own branch. When the
+base the user names exists only on the remote, `git worktree add <path> <base> -b
+<new>` ignores -b and creates a local branch named after the base, tracking the
+remote one. Five of six fresh models ran the block with the bare name.
+SKILL: isolating-horde-workspaces
+COST: one-off
+CLASS: green-but-broken
+RULE: A block that takes a branch name is run once with a branch that exists only
+on the remote.
+---
+
+EVENT: The wave gate opened a wave in which two prompts owned one file. A blank
+line between two OUTPUT bullets ends the block, so the later bullet was dropped
+and nothing said so.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: green-but-broken
+RULE: A parser that stops early reports what it did not read.
+---
+
+EVENT: The README and the changelog said a git write in `bash -c` does not get
+past the guard. `bash -euo pipefail -c` does: the reader takes the value of -o for
+the script. Every fixture used plain `bash -c`.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: unchecked-fact
+RULE: A public claim that something is caught is tested in the forms people type.
+---
+
+EVENT: The injected entrypoint skill can outgrow what a session accepts with every
+check green. Claude Code replaces hook context over 10,000 characters with a
+2,000-character preview. 0.8.5 was over the limit; 1.0 is 635 characters under it.
+Padded past it, the word budget, the suite and the live check all passed.
+SKILL: writing-hordev-skills
+COST: one-off
+CLASS: green-but-broken
+RULE: The suite caps the entrypoint in characters, and the live check asks for its
+last heading, not its first.
+---
+
+EVENT: The eval runner told the model the answers. `claude -p` ran inside the
+repository, so each reply was written with the branch name and the last five
+commit subjects in view, and those name the rules under test. Two rounds of scores
+were noted as real before QA saw it.
+SKILL: writing-hordev-skills
+COST: one-off
+CLASS: green-but-broken
+RULE: A fresh-model test runs in an empty folder outside any repository.
+---
+
+EVENT: The stop gate caught 10 of 62 plan-like replies that two models wrote for
+it, with all 240 of its assertions passing. One author had chosen both the phrases
+it looks for and the sentences that tested them.
+SKILL: writing-tdds
+COST: one-off
+CLASS: green-but-broken
+RULE: A check that matches wording is tested on text its author did not write.
+---

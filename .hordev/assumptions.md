@@ -62,6 +62,26 @@ Falsified by: A wave lost to a git command with the guard on.
 Status: open
 ---
 
+## HV-015: A bullet the OUTPUT block may have lost is an error, not a guess
+
+Decided: Blank and indented lines stay inside the block. A heading ends it. Any other line ends it too, and from there to the next heading a bullet that gives a path is refused at the gate, as are a numbered path and a path with no bullet.
+Rationale: A blank line used to end the block and drop what followed. The gate then missed an overlap, and the guard refused an agent the file its prompt gave it.
+Rejected: Taking such a bullet as a surface, which would let a "Read first:" list widen what agents may write; ignoring it, as before.
+Blast radius: Medium — 1.0 freezes the grammar, so it starts strict: accepting more later breaks no prompt.
+Falsified by: Orchestrators who keep rewriting prompts the gate refused for a list that was never a write surface.
+Status: open
+---
+
+## HV-016: The stop gate sends back a worker that edited nothing and reports nothing
+
+Decided: When the last message holds no word for work, the agent's own transcript decides. If it shows one of the wave's prompts (`WORKTREE:` or `.hordev/dispatch/`) and no Write, Edit, MultiEdit or NotebookEdit call, the agent goes back once.
+Rationale: On 62 plan-like replies written by two models, the phrase list caught 10; with this it catches 57. It sends back none of 55 finished reports and none of the 78 past workers on this machine that finished.
+Rejected: A longer phrase list, since plans rarely use stock phrases; a model as judge, which costs a call at every stop; the transcript alone, since an agent may write through Bash.
+Blast radius: Small — a wrong block costs one turn, because the next stop always goes through.
+Falsified by: A finished worker sent back, or a change in the transcript's format, which `evals/live-hooks.sh` would show.
+Status: open
+---
+
 ## HV-007: HORDEV_GUARD has one value, off
 
 Decided: `HORDEV_GUARD=off` disables both subagent hooks. 0.9.0's `on`, which forced the guard outside hordev projects, is dropped.
@@ -224,7 +244,7 @@ Status: open
 
 ## HV-155: Guard command reading rules the contract leaves open
 
-Decided: `git clean` is allowed with `--dry-run` or a group of short options holding `n`, although `clean` is otherwise always denied. For `config`, `--get…`, `--list` and `-l` count in any argument position; `get` and `list` count as the first argument. After a wrapper word (`sudo env command time nohup nice exec timeout gtimeout xargs`) the reader skips tokens starting `-`, `NAME=value` tokens, bare durations such as `60`, `5s` or `2m`, and the one token after each value option: sudo `-u -g`, env `-u`, nice `-n`, timeout and gtimeout `-s -k`, xargs `-I -n -P -L -s -d -E -a`. The next token is the command word. After `eval`, the remaining words are read as a command line. A command word with a path is read by its last component.
+Decided: `git clean` is allowed with `--dry-run` or a group of short options holding `n`, although `clean` is otherwise always denied. For `config`, `--get…`, `--list` and `-l` count in any argument position; `get` and `list` count as the first argument. After a wrapper word (`sudo env command time nohup nice exec timeout gtimeout xargs`) the reader skips tokens starting `-`, `NAME=value` tokens, bare durations such as `60`, `5s` or `2m`, and the one token after each value option: sudo `-u -g`, env `-u`, nice `-n`, timeout and gtimeout `-s -k`, xargs `-I -n -P -L -s -d -E -a`. The next token is the command word. After `eval`, the remaining words are read as a command line. A command word with a path is read by its last component. Corrected after QA: the long forms of those options are listed too, and for a shell the reader goes through its options (`-o`, `-O`, `--rcfile` take a value) to the first word that is not one, which is the command when `-c` was among them.
 Rationale: The contract names the wrappers and "their options" without saying which options take a value, and lists `clean` twice.
 Rejected: Treating every token after a wrapper as an option until a `git` token appears.
 Blast radius: Small — a wrapper option outside the list can hide git, which HV-003 already names as a gap.
@@ -234,7 +254,7 @@ Status: open
 
 ## HV-157: The stop gate calls a message a plan when a plan phrase matches and nothing in it reports work
 
-Decided: The gate blocks when the message has a plan or approval phrase ("here is the … plan", "shall I proceed", "would you like me to", "awaiting your approval", a heading line "… plan", "let me know if") and no report of work. A work word counts only when it is not negated, not still to come, and not about the plan itself, so "I've created a detailed plan" is a plan. The exact patterns are in the script.
+Decided: The gate blocks when the message has a plan or approval phrase ("here is the … plan", "shall I proceed", "would you like me to", "awaiting your approval", a heading line "… plan", "let me know if") and no report of work. A work word counts only when it is not negated, not still to come, and not about the plan itself, so "I've created a detailed plan" is a plan. The exact patterns are in the script. Corrected after QA: "let me know if" counts only beside a word about going ahead, because it closes many finished reports, and the phrases are no longer the only test (HV-016).
 Rationale: 0.9.0's phrase list alone blocked a finished report that said "the plan in the prompt" or ended "Would you like me to also add a README section?"; each such block costs the worker a turn.
 Rejected: Phrase match alone; judging by the message's first or last line.
 Blast radius: Medium — a plan that claims work it did not do passes; the stub scan and `horde-qa` still catch missing code.
@@ -244,7 +264,7 @@ Status: open
 
 ## HV-158: The stop gate's stub scan covers every owned file the message names, and QA and Reflect rely on a closed wave
 
-Decided: A token in the message names a file when it resolves, against the wave's worktree or as an absolute path inside it, to a readable regular file that `wave_surfaces` covers. Any extension counts. A stub marker is one of `NotImplementedError`, `FIXME`, `TODO:` then `implement`, `fill` or `finish`, `#` or `//` then `stub` not followed by a letter, `throw new Error(` with `not implemented`. The reason lists up to three `file:line` per file, relative to the worktree. 0.9.0's exemptions for `Result: PASS|FAIL`, `proposed-amendments.md`, `nothing repeated` and `no amendment` are dropped; `horde-qa` and Reflect run after the wave is closed, and step 4 silences them.
+Decided: A token in the message names a file when it resolves, against the wave's worktree or as an absolute path inside it, to a readable regular file that `wave_surfaces` covers. Any extension counts. A stub marker is one of `NotImplementedError`, `FIXME`, `TODO:` then `implement`, `fill` or `finish`, `#` or `//` then `stub` not followed by a letter, `throw new Error(` with `not implemented`, `TODO implement` without the colon, `todo!(`, `unimplemented!(`, and `panic(` or `fatalError(` with `not implemented`, `unimplemented` or `TODO`. The reason lists up to three `file:line` per file, relative to the worktree. 0.9.0's exemptions for `Result: PASS|FAIL`, `proposed-amendments.md`, `nothing repeated` and `no amendment` are dropped; `horde-qa` and Reflect run after the wave is closed, and step 4 silences them.
 Rationale: Contract §6 lists seven steps and none of those exemptions; a false positive costs one more stop, because `stop_hook_active` then silences the gate.
 Rejected: Skipping `.md` files and `.hordev/`; keeping the report-text exemptions.
 Blast radius: Medium — an orchestrator that dispatches QA before closing the wave gets one extra block per marker named.

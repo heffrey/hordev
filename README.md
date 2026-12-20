@@ -155,7 +155,8 @@ Four hooks run inside Claude Code sessions:
 - `PreToolUse`: `subagent-guard.sh` stops a subagent from running git that
   writes, calling `EnterWorktree`, or writing a file its wave does not own.
 - `SubagentStop`: `subagent-stop.sh` sends a worker back once if it answered
-  with a plan instead of work, or left a stub marker in a file it reports on.
+  with a plan or a question instead of work, or left a stub marker in a file it
+  reports on.
 - `Stop`: `reflect.sh` blocks once when a run log has grown, then stays quiet
   behind its `stop_hook_active` guard. It reads the main checkout and every
   worktree git has registered, wherever it lives, and counts all worktrees of
@@ -174,8 +175,9 @@ While a wave is open, the guard denies a subagent:
 - git that writes: `add`, `commit`, `checkout`, `reset`, `push`, `rebase`,
   `stash` (except `list` and `show`) and the rest of that family. It reads a
   command the way a shell does, so `bash -c`, `$(...)`, `xargs` and `sudo` do not
-  get past it. `git fetch` and read-only forms such as `git status`, `git diff`,
-  `git log`, `git stash list` and `git tag -l` are allowed.
+  get past it. A `git fetch` that writes no local branch is allowed, and so are
+  read-only forms such as `git status`, `git diff`, `git log`, `git stash list`
+  and `git tag -l`.
 - `EnterWorktree`.
 - A write to a file that no prompt in the wave lists under `OUTPUT`, including
   the main checkout and other worktrees of the same project.
@@ -185,6 +187,10 @@ so it lets an agent write a file that a different agent in the same wave owns.
 It does not catch aliases, git started by a script or `make`, git held in a
 variable, a heredoc piped to a shell, or files written through Bash. It stops
 the mistakes agents make, not an agent set on getting around it.
+
+The stop gate judges a worker by its last message and by whether its transcript
+holds an edit. A plan worded like finished work still gets through, and
+`horde-qa` is what catches that.
 
 `HORDEV_GUARD=off` turns off both subagent hooks. It is the only value the
 variable takes. `HORDEV_REFLECT=off` silences reflection.
