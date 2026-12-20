@@ -24,7 +24,7 @@ Status: open
 
 ## HV-003: The guard is a guardrail, not a sandbox
 
-Decided: It reads Bash commands for git that writes, and checks the editing tools against OUTPUT. It does not catch files written through Bash, git called from a script, an alias, or an agent writing a file that another agent in the same wave owns: the payload does not say which prompt an agent was given.
+Decided: It reads Bash commands for git that writes, and checks the editing tools against OUTPUT. It does not catch files written through Bash, git called from a script, an alias, or an agent writing a sibling's file (HV-004).
 Rationale: The failures on record are agents running git directly and editing files they did not own; a full shell parser in awk costs more than it catches.
 Rejected: Denying Bash redirection, or parsing every construct.
 Blast radius: Medium — one missed write surfaces at reconcile, in `git status`.
