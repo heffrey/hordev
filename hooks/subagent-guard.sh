@@ -53,6 +53,7 @@ git_writes() {
     function add_char(f, c) { WB[f] = WB[f] c; IW[f] = 1 }
     function add_word(f, w) {
       if (NW[f] == 0 && index(KW, " " w " ")) return
+      if (NW[f] == 0 && w == "function") { SK[f] = 1; return }   # its name is not a command
       NW[f]++; CW[f, NW[f]] = w
     }
     function flush_word(f,   w) {
@@ -68,10 +69,6 @@ git_writes() {
       for (k = j + 1; k <= n; k++) if (in_list(CW[f, k], L)) return 1
       return 0
     }
-    function any_prefix(f, j, n, p,   k) {
-      for (k = j + 1; k <= n; k++) if (pre(CW[f, k], p)) return 1
-      return 0
-    }
     function any_short_n(f, j, n,   k, w) {
       for (k = j + 1; k <= n; k++) {
         w = CW[f, k]
@@ -80,11 +77,11 @@ git_writes() {
       return 0
     }
     function is_value_opt(b, w) {
-      if (b == "sudo") return w == "-u" || w == "-g"
-      if (b == "env") return w == "-u"
-      if (b == "nice") return w == "-n"
-      if (b == "timeout" || b == "gtimeout") return w == "-s" || w == "-k"
-      if (b == "xargs") return in_list(w, " -I -n -P -L -s -d -E -a ")
+      if (b == "sudo") return in_list(w, " -u -g -h -p -C -D -R -T -U -r -t --user --group --host --prompt --close-from --chdir --chroot --command-timeout --other-user --role --type ")
+      if (b == "env") return in_list(w, " -u -C --unset --chdir ")
+      if (b == "nice") return in_list(w, " -n --adjustment ")
+      if (b == "timeout" || b == "gtimeout") return in_list(w, " -s -k --signal --kill-after ")
+      if (b == "xargs") return in_list(w, " -I -J -R -S -n -P -L -s -d -E -a --max-args --max-procs --max-chars --delimiter --arg-file ")
       return 0
     }
     function skip_wrapper(f, i, b, n,   w) {
@@ -98,19 +95,59 @@ git_writes() {
       }
       return i
     }
+    # config_reads: one key, or a form that only reads.
+    function config_reads(f, j, n,   k, w, pos, first) {
+      for (k = j + 1; k <= n; k++) {
+        w = CW[f, k]
+        if (pre(w, "--get") || w == "--list" || w == "-l") return 1
+        if (in_list(w, " --add --replace-all --unset --unset-all --rename-section --remove-section --edit -e ")) return 0
+        if (in_list(w, " -f --file --blob --type --default --comment ")) { k++; continue }
+        if (w ~ /^-/) continue
+        if (++pos == 1) first = w
+      }
+      if (first == "get" || first == "list") return 1
+      return pos == 1 && first != "edit"
+    }
+    # fetch_writes: a refspec after the remote that names a local branch.
+    function fetch_writes(f, j, n,   k, w, pos, i) {
+      for (k = j + 1; k <= n; k++) {
+        w = CW[f, k]
+        if (in_list(w, " --depth --deepen --shallow-since --shallow-exclude --refmap --negotiation-tip --filter --upload-pack --server-option -o -j --jobs ")) { k++; continue }
+        if (w ~ /^-/ || ++pos == 1) continue
+        i = index(w, ":")
+        if (i && i < length(w) && !pre(substr(w, i + 1), "refs/remotes/")) return 1
+      }
+      return 0
+    }
+    function names(f, j, n,   k, cnt) {
+      for (k = j + 1; k <= n; k++) if (CW[f, k] !~ /^-/) cnt++
+      return cnt + 0
+    }
     # git_denied: whether the subcommand at CW[f, j], with arguments up to n, writes.
-    function git_denied(f, j, n,   s, a1, cnt) {
+    function git_denied(f, j, n,   s, a1, a2, cnt) {
       s = CW[f, j]
       a1 = (j + 1 <= n) ? CW[f, j + 1] : ""
+      a2 = (j + 2 <= n) ? CW[f, j + 2] : ""
       cnt = n - j
+      if (a1 == "--help" || (a1 == "-h" && cnt == 1)) return 0
       if (in_list(s, DENY)) return 1
       if (!in_list(s, COND)) return 0
       if (s == "stash") return !(a1 == "list" || a1 == "show")
       if (s == "worktree") return a1 != "list"
-      if (s == "branch") return cnt > 0 && !(in_list(a1, BRANCH) || pre(a1, "--sort") || pre(a1, "--format"))
+      if (s == "branch") {
+        if (a1 ~ /^-v+$/ || a1 == "--verbose") return a2 != "" && a2 !~ /^-/   # git branch -v name creates one
+        return cnt > 0 && !(a1 ~ /^-[alrv]+$/ || in_list(a1, BRANCH) || pre(a1, "--sort") || pre(a1, "--format"))
+      }
       if (s == "tag") return cnt > 0 && !(in_list(a1, TAG) || pre(a1, "-n") || pre(a1, "--sort") || pre(a1, "--format"))
-      if (s == "remote") return cnt > 0 && !in_list(a1, " -v show get-url ")
-      if (s == "config") return !(cnt == 1 || a1 == "get" || a1 == "list" || any_prefix(f, j, n, "--get") || any_arg(f, j, n, " --list -l "))
+      if (s == "remote") {
+        if (a1 == "-v" || a1 == "--verbose") { a1 = a2; cnt-- }
+        return cnt > 0 && !in_list(a1, " show get-url ")
+      }
+      if (s == "config") return !config_reads(f, j, n)
+      if (s == "fetch") return fetch_writes(f, j, n)
+      if (s == "sparse-checkout") return a1 != "list"
+      if (s == "symbolic-ref") return any_arg(f, j, n, " -d --delete -m ") || names(f, j, n) > 1
+      if (s == "replace") return cnt > 0 && !(a1 == "-l" || a1 == "--list")
       if (s == "submodule") return cnt > 0 && !(a1 == "status" || a1 == "summary")
       if (s == "apply") return !any_arg(f, j, n, " --check --stat --numstat --summary ")
       if (s == "clean") return !(any_arg(f, j, n, " --dry-run ") || any_short_n(f, j, n))
@@ -137,12 +174,20 @@ git_writes() {
           else j++
         }
         if (j <= n && git_denied(f, j, n)) { print CW[f, j]; found = 1; exit }
-      } else if (b == "bash" || b == "sh" || b == "zsh") {
+      } else if (in_list(b, " bash sh zsh dash ksh ")) {
+        # With -c anywhere among the options, the first word that is not an option is
+        # the command. -o, -O and --rcfile take a value.
+        k = 0
         for (j = i + 1; j <= n; j++) {
           s = CW[f, j]
-          if (s == "-c" || s ~ /^-[a-zA-Z]*c[a-zA-Z]*$/) { if (j < n) queue(CW[f, j + 1]); break }
-          if (s !~ /^-/) break
+          if (s == "-" || s == "--") { j++; break }
+          if (s == "--rcfile" || s == "--init-file") { j++; continue }
+          if (s ~ /^--/) continue
+          if (s !~ /^[-+]/) break
+          if (s ~ /^-.*c/) k = 1
+          if (s ~ /[oO]/) j++
         }
+        if (k && j <= n) queue(CW[f, j])
       } else if (b == "eval") {
         s = ""
         for (j = i + 1; j <= n; j++) s = s (j > i + 1 ? " " : "") CW[f, j]
@@ -295,11 +340,11 @@ git_writes() {
     }
     function reset_state() { sp = 0; push("T"); HD_N = 0; JOINED = 0 }
     BEGIN {
-      KW = " { ! then do else if while until "
-      DENY = " add am checkout cherry-pick commit filter-branch gc merge mv prune pull push rebase reset restore revert rm switch update-index update-ref "
-      COND = " stash worktree branch tag remote config submodule apply clean reflog notes bisect "
+      KW = " { ! then do else elif if while until coproc "
+      DENY = " add am checkout checkout-index cherry-pick commit fast-import filter-branch filter-repo gc maintenance merge mv pack-refs prune prune-packed pull push read-tree rebase repack reset restore revert rm stage subtree switch update-index update-ref "
+      COND = " stash worktree branch tag remote config submodule apply clean reflog notes bisect fetch sparse-checkout symbolic-ref replace "
       WRAP = " sudo env command time nohup nice exec timeout gtimeout xargs "
-      BRANCH = " -a -r -v -vv -l --all --list --remotes --verbose --show-current --contains --no-contains --merged --no-merged --points-at "
+      BRANCH = " --all --list --remotes --show-current --contains --no-contains --merged --no-merged --points-at "
       TAG = " -l --list --contains --no-contains --merged --no-merged --points-at "
       QN = 0; found = 0
       reset_state()

@@ -129,3 +129,23 @@ git clean -nd	-n inside a group of short options
 echo "unterminated	an unclosed quote: nothing to find, and the reader ends
 echo $(git status	an unclosed substitution: read-only, and the reader ends
 echo $((1+2))	arithmetic
+bash -euo pipefail -c 'git status'	read-only inside
+bash -o pipefail build.sh git commit	arguments of a script
+function f { git status; }; f	read-only
+git branch -av	combined list flags
+git branch -avv	combined list flags
+git branch -rv	combined list flags
+git remote --verbose	read-only
+git config --global user.name	reads one key
+git config --show-origin user.name	reads one key
+git config --file .gitmodules submodule.x.path	reads one key from a file
+git config --type bool core.bare	reads one key with a type
+git fetch origin main	no local ref
+git fetch origin '+refs/heads/*:refs/remotes/origin/*'	writes only remote-tracking refs
+git fetch git@github.com:x/y.git main	the colon is in the URL
+git fetch --filter blob:none origin	the colon is in an option
+git sparse-checkout list	read-only
+git symbolic-ref --short HEAD	reads
+git symbolic-ref refs/remotes/origin/HEAD	reads
+git commit --help	prints the manual
+git add -h	prints usage
