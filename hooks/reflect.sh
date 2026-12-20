@@ -74,8 +74,8 @@ consider() {
   local p=$1 dir key
   case "$p" in *$'\n'*) return 0 ;; esac
   [ -r "$p" ] || return 0
-  dir=$(phys "$(dirname "$p")") || return 0
-  key="$dir/$(basename "$p")"
+  dir=$(phys "${p%/*}") || return 0
+  key="$dir/${p##*/}"
   case $'\n'"$physseen" in *$'\n'"$key"$'\n'*) return 0 ;; esac
   physseen="$physseen$key"$'\n'
   register "$p"
@@ -117,6 +117,8 @@ MARKER="${INDEX_DIR:+$INDEX_DIR/dormant}"
 # Every entry reflection has already been asked about, one key per line, across
 # all projects. See log_keys.
 SEEN="${INDEX_DIR:+$INDEX_DIR/reflected}"
+# What index_state printed at the last tally. A cache: deleting it costs one tally.
+COUNTED="${INDEX_DIR:+$INDEX_DIR/counted}"
 
 [ "$MODE" = off ] && exit 0
 
@@ -185,9 +187,30 @@ recent_tally() {
   bash "$TALLY" "$@" 2>/dev/null
 }
 
+# One checksum over everything the tally's answer depends on: every indexed log,
+# the two limits, the plugin that counts, and the marker. Empty when nothing is
+# indexed.
+index_state() {
+  local p
+  [ -n "$INDEX_DIR" ] && [ -f "$INDEX_DIR/runs.md" ] && [ -r "$INDEX_DIR/runs.md" ] || return 0
+  set --
+  while IFS= read -r p; do [ -f "$p" ] && [ -r "$p" ] && set -- "$@" "$p"; done < "$INDEX_DIR/runs.md"
+  [ $# -gt 0 ] || return 0
+  { printf '%s\n' "$RUNS $PROJECTS $PLUGIN_ROOT"; [ -e "$MARKER" ] && echo dormant
+    cksum "$@" 2>/dev/null; } | cksum
+}
+
+# This hook runs after every turn in every project, and the tally reads every
+# indexed log: two seconds and more once the index is long. Its answer is the one
+# the marker already records until something in index_state changes.
 state="awake"
-if [ "$MODE" = auto ]; then
+[ "$MODE" = auto ] && [ -n "$MARKER" ] && [ -e "$MARKER" ] && state="dormant"
+now=""
+[ "$MODE" = auto ] && now=$(index_state)
+if [ -n "$now" ] && [ "$now" != "$(cat "$COUNTED" 2>/dev/null)" ]; then
+  state="awake"
   tally=$(recent_tally)
+  printf '%s\n' "$now" 2>/dev/null > "$COUNTED" || true
   recurring=$(printf '%s\n' "$tally" | grep 'recurring:' | awk '{ print $1 }' | tr '\n' ' ')
   recurring=${recurring% }
   if [ -n "$MARKER" ] && [ -e "$MARKER" ]; then
