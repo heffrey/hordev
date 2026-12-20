@@ -25,7 +25,7 @@ Start with "Use when" and list concrete symptoms or situations. Add keywords an 
 
 ```
 skills/skill-name/
-  SKILL.md              # Required: universal rules, <= 200 lines (CI-enforced)
+  SKILL.md              # Required: universal rules, <= 200 lines and 1,600 words (CI-enforced)
   overlays/<stack>.md   # Optional: stack/runtime/platform playbooks loaded conditionally
   supporting-file.*     # Optional: reusable scripts (bash/POSIX only)
 ```
@@ -56,7 +56,7 @@ Example good: "Build the design directly (revise if feedback arrives)."
 
 ## Editing an Existing Skill
 
-When a skill fails in production (seen via `improving-hordev`), pick the right target first: universal rule (`SKILL.md`), stack playbook (`overlays/<stack>.md`), or deterministic hook (`hooks/`). Make the smallest change that prevents repetition without pushing `SKILL.md` past 200 lines.
+When a skill fails in production (seen via `improving-hordev`), pick the right target first: universal rule (`SKILL.md`), stack playbook (`overlays/<stack>.md`), or deterministic hook (`hooks/`). Make the smallest change that prevents repetition without pushing `SKILL.md` past 200 lines or 1,600 words.
 
 **Red flags:**
 - Appending stack-specific anecdotes directly into universal `SKILL.md` files
@@ -111,12 +111,16 @@ first if the moment genuinely has no cry.
 
 ## Testing Your Skill
 
-1. **Deterministic hygiene (`bash tests/run.sh`):** enforces frontmatter trigger
-   wording (`Use when`), `<= 200` line cap, valid `overlays/` links, and zero
-   machine-specific paths.
-2. **Behavioral evals (`evals/run-evals.sh`):** runs fixture scenarios in
-   `evals/scenarios.md` against a fresh model with no prior conversation context
-   to verify trigger matching and discipline compliance before releasing.
+- Each skill has its own file, `evals/scenarios/<skill>.md`, with at least one
+  scenario.
+- `evals/run-evals.sh` runs them against a fresh model. `--skills <dir>` runs
+  the same scenarios against another version of the skills; `--dry-run` checks
+  the files offline.
+- `bash tests/run.sh` checks hygiene: `Use when` triggers, valid `overlays/`
+  links, no machine-specific paths.
+- `tests/skill-anchors.txt` lists the phrases a skill must keep. A rewording
+  that changes one updates that file in the same commit.
+- A `SKILL.md` is at most 200 lines and 1,600 words.
 
 ## Public Repository
 
@@ -126,7 +130,7 @@ local setup. Use paths relative to the project root, or abstract examples.
 
 ## Word Count
 
-Hard cap: **<= 200 lines per `SKILL.md`**, enforced by `tests/skills-eval.test.sh`.
+Hard cap: **<= 200 lines and 1,600 words per `SKILL.md`**, enforced by `tests/skills-eval.test.sh`.
 Concrete decision rules belong in `SKILL.md`; stack playbooks live in
 `overlays/`. Remove anything that does not change how a model behaves.
 
