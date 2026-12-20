@@ -56,6 +56,9 @@ def test_specific_behavior():
 
 [3–8 units depending on scope]
 
+## Modules
+[One row per file: file, owner, production or fake.]
+
 ## Implementation Notes
 - Underdetermined choices: "Decided X because Y. See `<TAG>-001`."
 - Shared fixtures or test utilities needed across units.
@@ -66,11 +69,16 @@ def test_specific_behavior():
 - **Concrete, runnable, self-contained.** Exact function names, types, inputs,
   and assertions. A `haiku` worker must be able to implement each unit (50–100
   lines) without rereading the spec. If setup needs a paragraph, split the unit.
+  Edge cases go in tests, not in Implementation Notes.
 - **Every criterion and every surface has a unit.** Each spec success criterion
   gets a named unit. When a value appears on several surfaces (pages, lists,
   emails, exports), assert each surface — testing a shared helper does not cover
   its call sites. Before returning, cross-check criteria and surfaces against
   unit names and add gaps.
+- **Every seam has a real side.** Every Protocol has a production implementation
+  or a stated deferral. Give each one in the TDD a row in the module table for at
+  least one production implementation, or for the deferral. A fake with no real
+  sibling is a gap, not a design choice.
 - **Dry-run each unit against the Implementation Notes.** Every Given must be
   reachable through the public surface the unit tests; check a Given that sets
   several state fields at once against the notes' reset rules. Every error state
@@ -79,7 +87,16 @@ def test_specific_behavior():
   "Try again" wired to a no-op after failure, both shipped.
 - **Discriminating examples.** Include at least one input where a plausible
   naive/wrong implementation disagrees with the right one. Examples every naive
-  rule passes define nothing.
+  rule passes define nothing. A dedupe test counts the work. It asserts the
+  duplicate work happened (fetch or call count), not only that the result is
+  empty. Then remove the dedupe key and confirm the test goes red: write that
+  step into the unit. A result of 0 is also what "nothing was fetched" looks
+  like. Filters and scans follow the absence rule below.
+- **Safety properties meet a hostile dependency.** A safety property gets a test
+  with a misbehaving dependency. The dependency throws, hangs or returns garbage,
+  or a scripted model calls the irreversible tool anyway, and the property still
+  holds. Name the line of code that enforces it; "the prompt" or "the model will
+  decline" is not one.
 - **Absence tests must be able to fail.** A "does not change X" unit puts its
   input through the path that is supposed to filter it, never pre-inserts what
   it asserts absent. A unit that scans files for something that must be absent
@@ -91,14 +108,19 @@ def test_specific_behavior():
   and never sets one under 100 ms: the horde runs its suites concurrently, and a
   20 ms timeout that passed alone failed there.
 - **No mocks where reality is cheap.** Prefer real structures and concrete
-  assertions over mock call-count checks.
+  assertions over mock call-count checks. A fake fails the way the real client
+  fails. It raises the same exception types (timeout, 429, malformed body). At
+  least one error-path test runs against a double that fails as the network does.
+  A fake raising a different type makes every error test prove nothing about
+  production.
 - **Never cite an unwritten assumption.** Append to `.hordev/assumptions.md`
   (using `assumption-ledger`'s exact fields) before referencing `<TAG>-NNN`.
 
 ## Conditional Overlay
 
 - In `ship` mode — or for `explore` units whose risky slice is an API route,
-  external API call, serialization boundary, or time-based state machine — read
+  external API call, serialization boundary, time-based state machine, or date
+  logic (its calendar-day rule applies with no route or external call) — read
   and apply **`overlays/ship-boundaries.md`**.
 
 ## Handoff to `decomposing-for-hordes`
