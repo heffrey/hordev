@@ -144,16 +144,16 @@ committed to its branch, nothing uncommitted, no running servers or open files.
 orchestrator — never an agent — checkpoints it:
 
 ```bash
-cd "$WORKTREE_PATH"
-git add . && git commit -m "Horde checkpoint: $TASK_ID"
+cd "${WORKTREE_PATH:?}" && git add . && git commit -m "Horde checkpoint: $TASK_ID"
 git status --short    # prints nothing once the tree is clean
 git log --oneline -1  # the commit that holds the work
 ```
 
 Tear down after `horde-qa` passes, from the user's checkout. Git refuses to remove
-a worktree that holds uncommitted work, but it removes the horde's with everything
-ignored inside it, and the agents' worktrees are. So they go first, and a refusal
-stops the chain: checkpoint that one, then run the lines that are left.
+a worktree that holds uncommitted work, but deletes whatever is ignored inside it:
+the agents' worktrees, and in some projects `.hordev/`, so copy that out first.
+The agents' go before the horde's, and a refusal stops the chain: checkpoint that
+one, then run the lines that are left.
 
 ```bash
 git worktree remove "$AGENT_WORKTREE_1" &&   # one line per agent's worktree, if any

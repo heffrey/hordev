@@ -128,5 +128,16 @@ same "the teardown: the three worktrees are gone" "$(git -C "$D/solo" worktree l
 same "the teardown: every branch is kept" "$(git -C "$D/solo" branch --list 'horde/agent-*' pinned --format='%(refname:short)' | tr '\n' ' ')" \
   "horde/agent-fast horde/agent-small pinned "
 
+# The checkpoint runs from anywhere, so a path that is unset or gone must stop it. It
+# once committed the unfinished files of the checkout it was started in.
+echo mine > "$D/solo/unfinished.txt"
+before=$(tip "$D/solo" HEAD)
+setup 3 "$D/solo" TASK_ID=T1
+[ "$ST" -ne 0 ] && pass "checkpoint with no WORKTREE_PATH: stops" || fail "checkpoint with no WORKTREE_PATH: stops" "exit 0"
+setup 3 "$D/solo" WORKTREE_PATH="$P" TASK_ID=T1
+assert_contains "checkpoint of a worktree that is gone: says so" "$(cat "$D/err")" "No such file"
+same "and the user's checkout has no new commit" "$(tip "$D/solo" HEAD)" "$before"
+same "nor a staged file" "$(git -C "$D/solo" status --porcelain -- unfinished.txt)" "?? unfinished.txt"
+
 rm -rf "$D"
 finish
