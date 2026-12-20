@@ -65,7 +65,7 @@ tool.
 
 ## Status
 
-Version 0.9.0. The plugin manifest, four hooks, the skill library with stack `overlays/`, and
+Version 1.0.0. The plugin manifest, four hooks, the skill library with stack `overlays/`, and
 the `evals/` harness exist. The hooks, by event: `session-start.sh` (`SessionStart`),
 `subagent-guard.sh` (`PreToolUse`), `subagent-stop.sh` (`SubagentStop`) and `reflect.sh`
 (`Stop`). The two subagent hooks and the wave gate share `hooks/lib.sh`. The guard and the

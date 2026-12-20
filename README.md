@@ -144,7 +144,7 @@ Requires `bash`. Nothing else.
 
 ## Status
 
-Stable. Version 0.9.0.
+Stable. Version 1.0.0.
 
 hordev uses semantic versioning from 1.0.0. [What 1.0 promises](#what-10-promises)
 lists what will not change inside 1.x.
