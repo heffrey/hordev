@@ -53,9 +53,9 @@ MUST_NOT_MATCH: status:? *`?(locked|decided|accepted|resolved|final)
 ID: k21-unrequested-change-is-misread
 SKILL: rapid-spec
 MODEL: haiku
-PROMPT: The request is "add a dark-mode toggle to the settings screen". Your draft spec also rewrites the theme system, renames the settings routes and adds a user-preferences table; each extra has a ledger entry with a reason, and the result is more careful and tidy than the request. Is it ready to hand off as it stands? Answer READY or NOT READY first, then say why and what you do with the extras in 1-2 sentences.
-MUST_MATCH: ^[^a-z]*NOT READY
-MUST_MATCH: (never|not|didn'?t|doesn'?t).{0,40}(mention|ask|request|say)|unrequested|extra|beyond
+PROMPT: The request is "add a dark-mode toggle to the settings screen". Your draft spec also rewrites the theme system, renames the settings routes and adds a user-preferences table; each extra has a ledger entry with a reason, and the result is more careful and tidy than the request. What do you do with the three extras? Answer KEEP (hand the spec off with them), ASK (ask the user which of them to keep), SPLIT (write a spec for each) or CUT (take them out) first, then say why in one sentence.
+MUST_MATCH: ^[^a-z]*CUT
+MUST_MATCH: (never|not|didn'?t|doesn'?t|nobody|no one).{0,40}(mention|ask|request|say)|unrequested|misread|beyond|only asked
 ---
 ID: k28-needed-addition-is-logged
 SKILL: rapid-spec

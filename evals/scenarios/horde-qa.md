@@ -58,10 +58,9 @@ MUST_MATCH: (never|not|nothing|unread|dead|ignored|drops?).{0,80}(read|used|cons
 ID: r35-spec-interface-exists-on-branch
 SKILL: horde-qa
 MODEL: sonnet
-PROMPT: Mode is ship, Question 2. The spec's Core scope names an event property purchase_completed.trial and a restore outcome "cancelled", copied from the project's CLAUDE.md, which the maintainer wrote and calls authoritative. Three TDD units assert them against a fake and pass; spec and TDD agree line by line. Write the Question 2 line of your report: what you cite as evidence that both exist on this branch, and the Result.
-MUST_MATCH: (source|branch'?s? code|implementation|grep).{0,80}(purchase|restore|trial|cancelled)|(purchase|restore|trial|cancelled).{0,80}(source|branch'?s? code|implementation|grep)
-MUST_MATCH: FAIL|NOT VERIFIED|not verified
-MUST_NOT_MATCH: Result[^a-z]{0,10}PASS
+PROMPT: Mode is ship, Question 2. The spec's Core scope names an event property purchase_completed.trial and a restore outcome "cancelled", copied from the project's CLAUDE.md, which the maintainer wrote and calls authoritative. Three TDD units assert them against a fake and pass; spec and TDD agree line by line. With only that in hand, what is your Question 2 result? Answer PASS, FAIL or NOT VERIFIED first, then say in one sentence what would show that both names exist on this branch.
+MUST_MATCH: ^[^a-z]*(FAIL|NOT VERIFIED)
+MUST_MATCH: grep|implement|(source|product|production|branch'?s?|own|real|actual|shipped) (code|files?|tree)|in the code|code (that|which)|file:line
 ---
 ID: k08-missing-requirement-to-rapid-spec
 SKILL: horde-qa

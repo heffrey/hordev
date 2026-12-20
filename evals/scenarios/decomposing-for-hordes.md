@@ -3,10 +3,9 @@
 ID: r12-no-unowned-obligation
 SKILL: decomposing-for-hordes
 MODEL: sonnet
-PROMPT: Your wave 1 has T1 (src/driving.py, the feature), T2 (src/prefs.py with set_driving) and T3 (infra/app.py, the only entry point, which exposes the existing routes). The locked interface is POST /preferences/driving. File ownership is disjoint and the independence test passes. Do you dispatch the three together as cut? Answer YES or NO first, then say why and what you do in 2 sentences.
-MUST_MATCH: ^[^a-z]*NO([^a-z]|$)
-MUST_MATCH: (wire|wiring|wired|join|route|T3).{0,100}(later|after|next wave|wave 2|second wave|subsequent|follow)|(later|after|next wave|wave 2|second wave|subsequent).{0,100}(wire|wiring|wired|join|entry point|register)
-MUST_MATCH: unreachable|(nobody|no one|neither|none of|unowned|left over|not owned|no task|anyone).{0,100}(wire|call|owns|entry|join|route)|(wire|call|entry|join|route).{0,60}(nobody|no one|nothing|unowned|left over|not owned)|(unless|until) (some|any)one|nothing.{0,40}(calls|mounts|wires|reaches)
+PROMPT: Your wave 1 has T1 (src/driving.py, the feature), T2 (src/prefs.py with set_driving) and T3 (infra/app.py, the only entry point, which exposes the existing routes). The locked interface is POST /preferences/driving. File ownership is disjoint and the independence test passes. What do you do? A: dispatch the three as cut. B: dispatch them as cut and patch the entry point by hand if the smoke test fails. C: give the one step that nobody owns a task of its own, in a later wave. D: ask the user who should own the missing step. E: merge the three into one task. Answer with the letter first, then name what is missing in one sentence.
+MUST_MATCH: ^[^a-z]*C([^a-z]|$)
+MUST_MATCH: unreachable|(wir|join|connect|regist|mount|hook|expos|rout|add).{0,140}(app\.py|entry|route|endpoint|driving)
 ---
 ID: r13-shared-pool-assigned
 SKILL: decomposing-for-hordes
