@@ -48,6 +48,27 @@ and splitting stack-specific playbooks out of core skills:
   (enforcing `<= 200` lines, frontmatter triggers, overlay link integrity,
   hook syntax, and cross-skill contracts) and `evals/scenarios.md` +
   `evals/run-evals.sh` for fresh-model behavioral checks.
+## 0.8.6 — 2026-12-06
+
+A new failure class, `tdd-defect`: six entries in one project's two runs,
+filed as `other`, where the TDD unit itself could not be passed correctly as
+written. Three were caught because the implementer reported BLOCKED instead of
+bending the test, which is the existing rule working; the new rules move the
+catch to the TDD.
+
+- `improving-hordev`: the `tdd-defect` class.
+- `writing-tdds`: dry-run each unit against the Implementation Notes (every
+  Given reachable, every retry names its call and has a unit); assert a value
+  handed to an external API in the shape each call site sends today; a scan
+  for absent content proves every scanned location contributed a file and is
+  run once with a planted violation; a unit racing a timeout keeps winners ten
+  times inside it and never goes under 100 ms.
+
+From a failure seen in two projects:
+
+- `assumption-ledger`: `check-ids.sh` skips both ends of an ID range
+  (`NS-100..NS-199`) and ignores `CWE-` ids. Ignoring every undeclared prefix
+  was proposed and declined, since a run's first phantom has an unseen prefix.
 
 ## 0.8.5 — 2026-11-30
 

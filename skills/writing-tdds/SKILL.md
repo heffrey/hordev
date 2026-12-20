@@ -71,11 +71,25 @@ def test_specific_behavior():
   emails, exports), assert each surface — testing a shared helper does not cover
   its call sites. Before returning, cross-check criteria and surfaces against
   unit names and add gaps.
+- **Dry-run each unit against the Implementation Notes.** Every Given must be
+  reachable through the public surface the unit tests; check a Given that sets
+  several state fields at once against the notes' reset rules. Every error state
+  with a retry affordance names the call the retry makes, and a unit proves that
+  call succeeds from the failed state. A Given no call sequence reaches, and a
+  "Try again" wired to a no-op after failure, both shipped.
 - **Discriminating examples.** Include at least one input where a plausible
   naive/wrong implementation disagrees with the right one. Examples every naive
   rule passes define nothing.
+- **Absence tests must be able to fail.** A "does not change X" unit puts its
+  input through the path that is supposed to filter it, never pre-inserts what
+  it asserts absent. A unit that scans files for something that must be absent
+  asserts that every scanned location contributed a file, and is run once with
+  a planted violation: a scan one directory off read nothing and passed.
 - **Parallel-safe tests.** Every test runs independently in any order with no
-  mutable shared state; move setup into each unit's Given block.
+  mutable shared state; move setup into each unit's Given block. A unit that
+  races a timeout keeps every reply meant to win at least ten times inside it,
+  and never sets one under 100 ms: the horde runs its suites concurrently, and a
+  20 ms timeout that passed alone failed there.
 - **No mocks where reality is cheap.** Prefer real structures and concrete
   assertions over mock call-count checks.
 - **Never cite an unwritten assumption.** Append to `.hordev/assumptions.md`

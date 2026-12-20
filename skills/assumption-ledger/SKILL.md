@@ -46,7 +46,10 @@ spec, TDD, or dispatch prompt. Before dispatching any wave, run:
 check-ids.sh .hordev      # fails on any cited ID lacking a "## <ID>:" heading
 ```
 
-A failure means write the missing entries — never delete the citation.
+It reads every artifact under `.hordev/` except the run log, including the saved
+dispatch prompts. A failure means write the missing entries — never delete the
+citation. A range written `NS-100..NS-199` allocates IDs and is not checked.
+Write ranges that way: "NS-100 to NS-199" reads as two citations.
 
 ## What Earns an Entry
 

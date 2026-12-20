@@ -8,12 +8,14 @@ external integration, API route, or stateful time-series computation.
 - **Cross every boundary in one test.** When a value crosses a serialization,
   encoding, or protocol boundary, include one test carrying it end-to-end as the
   real client produces and real handler consumes it. Unit tests on each side do
-  not catch double-decodes or mismatched encodings.
+  not catch double-decodes or mismatched encodings. Assert a value handed to an
+  external API in the shape each call site sends today, read from the code, not
+  the shape a new seam returns: a unit expecting a plain string where two calls
+  sent a block list was passed by deleting a production cache setting.
 - **Shape inputs like the real source.** For stateful or time-based behavior,
   state the input model in one paragraph before Unit 1 (what a sample, span, or
   window means, and what arrives when nothing happens) and build inputs matching
-  the real source. A "does not change X" unit must pass input through the
-  filtering path, never pre-insert what it asserts absent.
+  the real source.
 - **A failure is not an empty result.** Every unit calling something external
   needs a test where the call fails and the failure is observable (error,
   status, retry) — never indistinguishable from `[]`.

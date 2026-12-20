@@ -44,6 +44,23 @@ printf 'Hash with SHA-256, dates as ISO-8601, see RFC-822 and CVE-2024-1234.\nMo
 out=$(bash "$C" "$H"); status=$?
 assert_status "hashes, standards and short numbers are not citations" "$status" 0
 
+# A weakness class cited from a security spec is a standard, not a decision.
+printf 'Deserialization is CWE-502.\n' > "$H/specs/security.md"
+out=$(bash "$C" "$H"); status=$?
+assert_status "a CWE weakness id is not a citation" "$status" 0
+rm "$H/specs/security.md"
+
+# A range allocates IDs to a later writer; neither end is a citation. Dispatch
+# prompts that gave each spec writer "NS-100..NS-199" failed the gate.
+printf 'Write your entries in NS-100..NS-199.\n' > "$H/dispatch/spec-writer.md"
+out=$(bash "$C" "$H"); status=$?
+assert_status "both ends of an ID range are allocations, not citations" "$status" 0
+printf 'Write your entries in NS-100..NS-199, building on NS-007.\n' > "$H/dispatch/spec-writer.md"
+out=$(bash "$C" "$H"); status=$?
+assert_status "an ID beside a range is still a citation" "$status" 1
+assert_contains "and is named" "$out" "NS-007"
+rm "$H/dispatch/spec-writer.md"
+
 printf 'The ZZ-900 widget.\n' >> "$H/specs/noise.md"
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?
 assert_status "HORDEV_ID_IGNORE extends the ignore list" "$status" 0
