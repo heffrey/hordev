@@ -9,7 +9,8 @@ Rationale: Saved prompts outlive their run, and some projects commit `.hordev/`,
 Rejected: Enforcing whenever `.hordev/dispatch/*.md` exists, as 0.9.0 did.
 Blast radius: Large — an orchestrator that forgets to open the wave gets no enforcement at all.
 Falsified by: A run log entry where agents ran git or wrote outside OUTPUT with no wave open.
-Status: open
+Checked: QA, 2026-12-20: 53 payloads with no wave open drew no reply, and a live wave was enforced.
+Status: confirmed
 ---
 
 ## HV-002: One path per OUTPUT bullet, checked before dispatch
@@ -129,7 +130,8 @@ Rationale: A session's hooks are fixed when it starts, and this one started with
 Rejected: Restarting the session mid-run to load them.
 Blast radius: Medium — enforcement during a real multi-agent wave stays unproven until the next run.
 Falsified by: The first 1.0 run logging a wrong denial or a missed one.
-Status: open
+Checked: QA, 2026-12-20: one real wave of three agents ran under the 1.0 hooks in a headless session, and `evals/live-hooks.sh` passes.
+Status: confirmed
 ---
 
 ## HV-012: The stop gate lets a report through only when it asks for something
@@ -199,7 +201,8 @@ Rationale: Contract section 7 asks for it; the same top-level guard as HV-179 ke
 Rejected: Counting by repository top level of the main worktree.
 Blast radius: Medium — it decides when reflection goes dormant.
 Falsified by: A convergence that fires with fewer real repositories than HORDEV_CONVERGE_PROJECTS, or fails to fire with enough.
-Status: open
+Checked: QA, 2026-12-20, for worktrees. A second clone of one repository still counts as a second project.
+Status: confirmed
 ---
 
 ## HV-182: The validator diagnoses a log with no EVENT line and at least one problem
@@ -239,7 +242,8 @@ Rationale: 0.9.0's blanket `.hordev/` allowance let an agent edit another agent'
 Rejected: Keeping the `.hordev/` and `HORDEV_HOME` allowances.
 Blast radius: Medium — an agent whose prompt forgets to list a `.hordev/` file is refused and reports it.
 Falsified by: A run log entry where a worker was denied a `.hordev/` file it was told to write.
-Status: open
+Checked: QA, 2026-12-20: a write under `.hordev/` inside the worktree was refused unless a prompt listed it.
+Status: confirmed
 ---
 
 ## HV-155: Guard command reading rules the contract leaves open
@@ -259,7 +263,8 @@ Rationale: 0.9.0's phrase list alone blocked a finished report that said "the pl
 Rejected: Phrase match alone; judging by the message's first or last line.
 Blast radius: Medium — a plan that claims work it did not do passes; the stub scan and `horde-qa` still catch missing code.
 Falsified by: A logged plan that passed the gate, or a finished report that was blocked.
-Status: open
+Checked: QA, 2026-12-20: four finished reports that closed with "let me know if" were sent back, and 52 of 62 plan-like replies went through. HV-016 adds the transcript, and the phrases were narrowed.
+Status: falsified
 ---
 
 ## HV-158: The stop gate's stub scan covers every owned file the message names, and QA and Reflect rely on a closed wave
