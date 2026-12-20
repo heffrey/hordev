@@ -25,11 +25,12 @@ Status: open
 
 ## HV-003: The guard is a guardrail, not a sandbox
 
-Decided: It reads Bash commands for git that writes, and checks the editing tools against OUTPUT. It does not catch files written through Bash, git called from a script, an alias, or an agent writing a sibling's file (HV-004).
+Decided: It reads Bash commands for git that writes, and checks the editing tools against OUTPUT. It does not catch files written through Bash, git that another program runs (a script, make, `gh pr checkout`), git held in a variable, text piped into a shell, an alias, or an agent writing a sibling's file (HV-004).
 Rationale: The failures on record are agents running git directly and editing files they did not own; a full shell parser in awk costs more than it catches.
 Rejected: Denying Bash redirection, or parsing every construct.
 Blast radius: Medium — one missed write surfaces at reconcile, in `git status`.
 Falsified by: A logged collision that came in through one of the named gaps.
+Checked: second QA pass, 2026-12-20: the gap list was incomplete, and grouped options (`sudo -Hu root`), heredoc bodies and `$((...))` got past it. Both are corrected. `tests/fixtures/guard-denied.tsv` is the list of what it refuses.
 Status: open
 ---
 
@@ -63,13 +64,14 @@ Falsified by: A wave lost to a git command with the guard on.
 Status: open
 ---
 
-## HV-015: A bullet the OUTPUT block may have lost is an error, not a guess
+## HV-015: What the OUTPUT block may have lost is an error, and what was read is printed
 
-Decided: Blank and indented lines stay inside the block. A heading ends it. Any other line ends it too, and from there to the next heading a bullet that gives a path is refused at the gate, as are a numbered path and a path with no bullet.
+Decided: Blank and indented lines stay inside the block. A heading ends it. Any other line ends it too, and from there to the next heading a bullet that gives a path is refused at the gate, as are a numbered path, a path with no bullet, a bullet under a bullet, and a path in a form no file has (quotes, `<placeholder>`, `~/`, `$VAR/`, `{a,b}`). What cannot be told from prose is printed instead: `check` and `open` list what each prompt may write and each path a later list names.
 Rationale: A blank line used to end the block and drop what followed. The gate then missed an overlap, and the guard refused an agent the file its prompt gave it.
-Rejected: Taking such a bullet as a surface, which would let a "Read first:" list widen what agents may write; ignoring it, as before.
+Rejected: Adding each layout that QA names to the refusals, which the second pass showed never ends; taking such a bullet as a surface, which would let a "Read first:" list widen what agents may write; ignoring it, as before.
 Blast radius: Medium — 1.0 freezes the grammar, so it starts strict: accepting more later breaks no prompt.
 Falsified by: Orchestrators who keep rewriting prompts the gate refused for a list that was never a write surface.
+Checked: second QA pass, 2026-12-20: a bullet under a label such as `**Tests**` was still dropped without a word. The printed list is the answer to that. On 374 real and fresh prompts the stricter grammar accepts the same ones as before.
 Status: open
 ---
 
@@ -80,6 +82,27 @@ Rationale: On 62 plan-like replies written by two models, the phrase list caught
 Rejected: A longer phrase list, since plans rarely use stock phrases; a model as judge, which costs a call at every stop; the transcript alone, since an agent may write through Bash.
 Blast radius: Small — a wrong block costs one turn, because the next stop always goes through.
 Falsified by: A finished worker sent back, or a change in the transcript's format, which `evals/live-hooks.sh` would show.
+Checked: second QA pass, 2026-12-20: five of five agents that were asked only to read were sent back, and one answer was lost, because only the last message reaches the orchestrator. Replaced by HV-017.
+Status: falsified
+---
+
+## HV-017: The stop gate judges only an agent whose prompt lists files
+
+Decided: The gate reads the agent's own prompt from its transcript, through the same grammar as the wave gate. A prompt that lists files under OUTPUT makes it a worker: a last message with no word for work and no Write, Edit, MultiEdit or NotebookEdit call goes back once, as HV-016 decided. A prompt that lists none makes it a reader, and nothing is checked. With no readable prompt only the stock phrases and the stub markers count. Every message asks for the whole report again.
+Rationale: A reader's answer is the work, and it has no edit to show. On 159 plan-like replies from three models the gate catches 143. It sends back none of 152 finished reports with an edit, 1 of 36 that worked through Bash, 3 of 36 that had nothing to change, and none of 36 readers. Live, four readers were left alone and three workers repeated their whole report.
+Rejected: A list of agent types to exempt, since readers are dispatched as `general-purpose` too; dropping the transcript check, which takes the catch from 57 to 10 of 62.
+Blast radius: Small — a worker sent back for nothing loses one turn.
+Falsified by: A reader sent back, or a worker whose prompt lists files and whose finished report was lost.
+Status: open
+---
+
+## HV-018: A per-agent worktree sits in `.worktrees/` inside the horde's
+
+Decided: `<horde worktree>/.worktrees/agent-<name>`, with a `.gitignore` holding `*` beside it. The teardown removes the agents' worktrees before the horde's.
+Rationale: Tested live in four places. A pinned session may write nowhere outside its worktree. Under `.claude/` inside it, an unpinned session is refused as a sensitive file. Only a folder inside the horde's worktree and outside `.claude/` works in both.
+Rejected: `.claude/worktrees/agent-<name>` beside the horde's, which a pinned session cannot write; the same path inside it, which the skill had and an unpinned session cannot write.
+Blast radius: Medium — every race runs in these folders.
+Falsified by: A candidate refused a write in its own worktree, or an agent's worktree committed into the horde's branch.
 Status: open
 ---
 
@@ -269,12 +292,13 @@ Status: falsified
 
 ## HV-158: The stop gate's stub scan covers every owned file the message names, and QA and Reflect rely on a closed wave
 
-Decided: A token in the message names a file when it resolves, against the wave's worktree or as an absolute path inside it, to a readable regular file that `wave_surfaces` covers. Any extension counts. A stub marker is one of `NotImplementedError`, `FIXME`, `TODO:` then `implement`, `fill` or `finish`, `#` or `//` then `stub` not followed by a letter, `throw new Error(` with `not implemented`, `TODO implement` without the colon, `todo!(`, `unimplemented!(`, and `panic(` or `fatalError(` with `not implemented`, `unimplemented` or `TODO`. The reason lists up to three `file:line` per file, relative to the worktree. 0.9.0's exemptions for `Result: PASS|FAIL`, `proposed-amendments.md`, `nothing repeated` and `no amendment` are dropped; `horde-qa` and Reflect run after the wave is closed, and step 4 silences them.
+Decided: A token in the message names a file when it resolves, against the wave's worktree or as an absolute path inside it, to a readable regular file that `wave_surfaces` covers. Any extension counts. A stub marker is one of `NotImplementedError`, `FIXME`, `TODO:` then `implement`, `fill` or `finish`, `#` or `//` then `stub` not followed by a letter, `throw new Error(` with `not implemented`, `TODO implement` without the colon, `todo!(`, `unimplemented!(`, and `panic(` or `fatalError(` with `not implemented`, `unimplemented` or `TODO`. The reason lists up to three `file:line` per file, relative to the worktree. 0.9.0's exemptions for `Result: PASS|FAIL`, `proposed-amendments.md`, `nothing repeated` and `no amendment` are dropped; `horde-qa` and Reflect run after the wave is closed, and step 4 silences them. Since HV-017 an agent whose prompt lists no file is not scanned either.
 Rationale: Contract §6 lists seven steps and none of those exemptions; a false positive costs one more stop, because `stop_hook_active` then silences the gate.
 Rejected: Skipping `.md` files and `.hordev/`; keeping the report-text exemptions.
 Blast radius: Medium — an orchestrator that dispatches QA before closing the wave gets one extra block per marker named.
 Falsified by: A QA or Reflect report blocked while the wave was still open.
-Status: open
+Checked: second QA pass, 2026-12-20: a reviewer that quoted a marker was blocked while a wave was open. HV-017 exempts it when its transcript can be read.
+Status: falsified
 ---
 
 ## HV-250: A rapid-spec build that adds what the request never mentions is a misread, not a ledger entry

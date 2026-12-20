@@ -305,3 +305,58 @@ COST: one-off
 CLASS: green-but-broken
 RULE: A check that matches wording is tested on text its author did not write.
 ---
+
+EVENT: The stop gate sends back an agent whose whole task was to read and answer.
+Only its last message reaches the orchestrator, so five of five short answers came
+back cut, and one was lost: "The answer above stands." This falsifies HV-016. The
+rule had been tried on plans and on finished writers, never on a reader.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: green-but-broken
+RULE: A hook that makes an agent speak again asks for the whole report again.
+---
+
+EVENT: The fix for dropped OUTPUT bullets covered the layouts QA had named, not the
+class. A bullet under a label inside the block (`**Tests**`, `NEW FILES:`) is still
+dropped without a word: two prompts owned one file and the wave gate opened.
+SKILL: dispatching-hordes
+COST: systemic (2 times)
+CLASS: green-but-broken
+RULE: A gate that reads a list prints what it read.
+---
+
+EVENT: The live hook check failed in three of seven runs with the hook working every
+time. Its new probe tells the agent to use no tool, and the check passes only if the
+agent then writes a file, so it measures obedience.
+SKILL: writing-tdds
+COST: one-off
+CLASS: tdd-defect
+RULE: A check of a hook does not depend on a model choosing between two orders.
+---
+
+EVENT: The per-agent setup block puts each agent's worktree inside the horde's. `git
+status` there never comes clean, and the skill's own checkpoint, `git add .`, commits
+the nested worktrees as submodule entries. The block's test stops before that step.
+SKILL: isolating-horde-workspaces
+COST: one-off
+CLASS: green-but-broken
+RULE: Test a printed setup block together with the checkpoint and teardown beside it.
+---
+
+EVENT: The README still says `xargs`, `sudo` and `$(...)` do not get a git write past
+the guard. `xargs -0n 50 git add`, `sudo -Hu root git commit` and a `git stash` inside
+`$((...))` do. The fixes after the first QA pass added the forms it had listed.
+SKILL: dispatching-hordes
+COST: systemic (2 times)
+CLASS: unchecked-fact
+RULE: A public claim about a guard lists the tested forms, not the wrapper's name.
+---
+
+EVENT: The per-agent setup block put worktrees where an unpinned session may not write:
+under `.claude/` inside the horde's worktree, Claude Code refuses each write as a
+sensitive file. The block had been run in tests, never by an agent that then wrote.
+SKILL: isolating-horde-workspaces
+COST: one-off
+CLASS: green-but-broken
+RULE: Try a new workspace path with a real agent's write, pinned and unpinned.
+---
