@@ -23,24 +23,28 @@ hordev run on this repository.
   unless you dispatch by hand.
   - The gate refuses a prompt whose `OUTPUT` block it cannot read one way, two
     prompts that own the same file, and an assumption ID the ledger does not
-    define. When it passes, it prints what each prompt may write and every path
-    the prompt names elsewhere.
+    define. When it passes, it prints what each prompt may write, and each path
+    that a later bullet of the prompt starts with.
   - The guard (`subagent-guard.sh`, `PreToolUse`) denies a subagent git that
     writes, `EnterWorktree`, and a write to a file no prompt in the wave lists
     under `OUTPUT`. `git stash list`, `git tag -l` and other read-only forms go
     through, and so do dry runs and a `git fetch` that writes no local branch. It
-    looks inside `bash -c`, `$(...)`, heredocs, `xargs`, `sudo` and `find -exec`;
-    `tests/fixtures/guard-denied.tsv` lists the commands it is tested to refuse.
+    looks inside `bash -c`, `$(...)` (in a heredoc too), `xargs`, `sudo` and
+    `find -exec`; `tests/fixtures/guard-denied.tsv` lists the commands it is tested
+    to refuse.
     It is a guardrail, not a sandbox; the README lists what it misses.
   - The stop gate (`subagent-stop.sh`, `SubagentStop`) sends a worker back once
-    if it replied with a plan or a question instead of work, or left a stub
-    marker in a file it reports on. `NEEDS FROM ORCHESTRATOR: none` does not
-    exempt a report; only a real request does. It reads the worker's last
-    message and looks for an edit in its transcript. An agent whose prompt lists
-    no file, such as a reviewer, is not judged. On 159 plan-like replies written
-    by three models it caught 143. Of finished reports it sent back none of 152
-    whose agent had made an edit, 1 of 36 that had worked through Bash, and 3 of
-    36 that had found nothing to change. Being sent back costs the worker one turn.
+    if it stopped before doing any work, or left a stub marker in a file it
+    reports on. It reads the transcript: a worker that edited no file and ran
+    nothing but commands that read goes back whatever it says, unless it states
+    that it is BLOCKED, what it needs, or that nothing needed changing. After any
+    other command the last message decides. An agent whose prompt lists no file,
+    such as a reviewer, is not judged. Being sent back costs the worker one turn.
+    On 287 plans and questions from workers that had only read, it sent back 283.
+    When the worker had also run the tests it sent back 14 of 93, so `horde-qa` has
+    to catch the rest. Of finished reports it sent back none of 176 whose agent had
+    edited a file, 4 of 72 that had worked through Bash, and 9 of 72 that had run
+    the tests and found nothing to change.
   - `HORDEV_GUARD=off` turns both off. It is the only value.
 - **Session start.** `session-start.sh` takes 0.02 s on macOS with Bash
   3.2, down from 5.6 s, by escaping the skill line by line (from PR #11).
