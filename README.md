@@ -38,11 +38,12 @@ and costs you the checkpoints. Use superpowers.
 
 Every hordev run moves through six stages:
 
-![Six stages left to right - Extract, Design, Cut, Swarm, Verify, Reflect -
-coloured by model: amber for haiku, indigo for opus, teal for sonnet. Swarm is
-split amber-to-indigo. Between Cut and Swarm a single arrow fans out into
-sixteen parallel agents and converges again. Caption: haiku does the volume,
-opus does the judgment, sonnet reflects](assets/six-stage-run.webp)
+![Six cards left to right, one per stage. Extract (rapid-spec) is amber for
+haiku. Design (writing-tdds) and Reflect (improving-hordev) are teal for sonnet.
+Cut (decomposing-for-hordes) and Verify (horde-qa) are indigo for opus. Swarm
+(dispatching-hordes) is split amber to indigo. Between Cut and Swarm one arrow
+fans out into sixteen parallel agents and converges again. Caption: haiku does
+the volume. sonnet designs and reflects. opus does the judgment.](assets/six-stage-run.svg)
 
 | Stage | Skill | Model |
 |---|---|---|
@@ -143,24 +144,87 @@ Requires `bash`. Nothing else.
 
 ## Status
 
-Early. Version 0.9.0.
+Stable. Version 0.9.0.
 
-The skills, overlays, and four hooks run inside live Claude Code sessions:
-`session-start.sh` injects the entrypoint skill at startup; `subagent-guard.sh`
-(`PreToolUse`) hard-blocks subagents from mutating git commands, `EnterWorktree`,
-main-checkout escapes, and writes outside declared `.hordev/dispatch/` `OUTPUT`
-surfaces (`HORDEV_GUARD=off` disables); `subagent-stop.sh` (`SubagentStop`)
-catches plan-instead-of-code replies and unfinished stub markers; and
-`reflect.sh` (`Stop`) blocks once when a run log has grown — in the main
-checkout or in any `.claude/worktrees/*/` — then stays silent behind its
-`stop_hook_active` guard.
-`tests/run.sh` exercises all hooks, scripts, skill line budgets, and overlay
-integrity; `evals/run-evals.sh` runs fresh-model behavioral evals.
+hordev uses semantic versioning from 1.0.0. [What 1.0 promises](#what-10-promises)
+lists what will not change inside 1.x.
 
-The self-improvement loop has closed at least once on its own output — the
-amendments in 0.4.0 came out of a run logged in `.hordev/run-log.md` — and has
-since produced multiple rounds of amendments, hooks, and overlays. Expect rules
-to keep evolving as real runs falsify them.
+Four hooks run inside Claude Code sessions:
+
+- `SessionStart`: `session-start.sh` injects the entrypoint skill.
+- `PreToolUse`: `subagent-guard.sh` stops a subagent from running git that
+  writes, calling `EnterWorktree`, or writing a file its wave does not own.
+- `SubagentStop`: `subagent-stop.sh` sends a worker back once if it answered
+  with a plan instead of work, or left a stub marker in a file it reports on.
+- `Stop`: `reflect.sh` blocks once when a run log has grown, then stays quiet
+  behind its `stop_hook_active` guard. It reads the main checkout and every
+  worktree git has registered, wherever it lives, and counts all worktrees of
+  one repository as one project.
+
+### What the hooks block, and when
+
+The guard and the stop gate act only while a wave is open. The orchestrator
+opens one with `check-dispatch.sh open` before it dispatches and closes it with
+`check-dispatch.sh close` after reconcile. The marker is
+`.hordev/dispatch/.active`. With no open wave, or in the main session, both
+hooks do nothing. The saved prompts of a finished run do not turn them on.
+
+While a wave is open, the guard denies a subagent:
+
+- git that writes: `add`, `commit`, `checkout`, `reset`, `push`, `rebase`,
+  `stash` (except `list` and `show`) and the rest of that family. It reads a
+  command the way a shell does, so `bash -c`, `$(...)`, `xargs` and `sudo` do not
+  get past it. `git fetch` and read-only forms such as `git status`, `git diff`,
+  `git log`, `git stash list` and `git tag -l` are allowed.
+- `EnterWorktree`.
+- A write to a file that no prompt in the wave lists under `OUTPUT`, including
+  the main checkout and other worktrees of the same project.
+
+The guard is a guardrail, not a sandbox. It cannot tell one agent from another,
+so it lets an agent write a file that a different agent in the same wave owns.
+It does not catch aliases, git started by a script or `make`, git held in a
+variable, a heredoc piped to a shell, or files written through Bash. It stops
+the mistakes agents make, not an agent set on getting around it.
+
+`HORDEV_GUARD=off` turns off both subagent hooks. It is the only value the
+variable takes. `HORDEV_REFLECT=off` silences reflection.
+
+### Tests
+
+`tests/run.sh` runs every test file in `tests/` against fixtures: the hooks, the
+scripts beside the skills, skill line and word budgets, and overlay links. It
+takes about a minute. `evals/run-evals.sh` runs fresh-model scenarios from
+`evals/scenarios/`. `evals/live-hooks.sh` runs the hooks against real headless
+sessions; run it by hand before releasing a change to `hooks/`.
+
+The self-improvement loop has closed on its own output: the amendments in 0.4.0
+came from a run logged in `.hordev/run-log.md`, and 1.0.0 was built by a hordev
+run on this repository. Skill wording keeps changing as runs falsify it.
+
+## What 1.0 promises
+
+Breaking any item below needs a new major version. Adding to one needs a minor
+version.
+
+- **Artifact paths in a project:** `.hordev/specs/`, `.hordev/tdds/`,
+  `.hordev/assumptions.md`, `.hordev/dispatch/<task>.md`,
+  `.hordev/dispatch/.active` and `.hordev/run-log.md`.
+- **The run log:** a five-field entry, and its failure classes. A class may be
+  added. It is never renamed or removed.
+- **The dispatch prompt:** the grammar of its `OUTPUT` block and its `WORKTREE:`
+  line.
+- **Environment variables:** `HORDEV_HOME`, `HORDEV_REFLECT`,
+  `HORDEV_CONVERGE_RUNS`, `HORDEV_CONVERGE_PROJECTS`, `HORDEV_GUARD` and
+  `HORDEV_ID_IGNORE`.
+- **Files in `~/.claude/hordev/`:** `runs.md`, `reflected`, `dormant`, and
+  `~/.claude/hordev/proposed-amendments.md`, where Reflect writes its proposals.
+- **Skill names and four scripts:** the skill names, and the names, arguments
+  and exit codes of `check-dispatch.sh`, `check-ids.sh`, `validate-run-log.sh`
+  and `tally-classes.sh`.
+
+Not promised: the wording of a skill, the contents of `overlays/`, hook
+internals, the scenarios in `evals/`, and `~/.claude/hordev/counted`, a cache
+you can delete. Those change in minor and patch releases.
 
 ## License
 

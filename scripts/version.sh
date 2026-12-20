@@ -27,7 +27,7 @@ SITES=(
   '.claude-plugin/plugin.json:^  "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
   '.claude-plugin/marketplace.json:^      "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
   'CLAUDE.md:^Version [0-9]+\.[0-9]+\.[0-9]+\. The plugin manifest'
-  'README.md:^Early\. Version [0-9]+\.[0-9]+\.[0-9]+\.$'
+  'README.md:^Stable\. Version [0-9]+\.[0-9]+\.[0-9]+\.$'
 )
 
 fail() { printf 'version.sh: %s\n' "$1" >&2; exit 1; }

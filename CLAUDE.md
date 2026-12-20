@@ -65,19 +65,35 @@ tool.
 
 ## Status
 
-Version 0.9.0. The plugin manifest, four hooks (`SessionStart`, `PreToolUse`,
-`SubagentStop`, `Stop`), the skill library with stack `overlays/`, and the
-`evals/` harness exist. There is no build step. `tests/run.sh` runs a
-dependency-free bash suite that exercises every hook, script, skill line budget
-(`<= 200` lines), and overlay link against fixture projects; run it before
-committing a change. `evals/run-evals.sh` runs fresh-model behavioral checks.
+Version 0.9.0. The plugin manifest, four hooks, the skill library with stack `overlays/`, and
+the `evals/` harness exist. The hooks, by event: `session-start.sh` (`SessionStart`),
+`subagent-guard.sh` (`PreToolUse`), `subagent-stop.sh` (`SubagentStop`) and `reflect.sh`
+(`Stop`). The two subagent hooks and the wave gate share `hooks/lib.sh`. The guard and the
+stop gate act only while a wave is open (`check-dispatch.sh open`); `HORDEV_GUARD=off` turns
+both off. No per-harness adapters ship, and Codex support is deferred to a later release.
+
+There is no build step. `tests/run.sh` runs every `tests/*.test.sh` at once (about a minute):
+every hook, script, skill budget (at most 200 lines and 1,600 words), overlay link, and the
+phrases in `tests/skill-anchors.txt`. Run it before committing a change.
+`evals/run-evals.sh` runs the fresh-model scenarios in `evals/scenarios/`, one file per skill.
+`evals/live-hooks.sh` runs the hooks against real headless sessions; run it before releasing
+a change to `hooks/`. CI does not, because it costs usage.
 
 The self-improvement loop has produced several rounds of amendments, and since 0.7.0 counts
-failures by class across every project's run log. Since 0.9.0 it routes fixes across
-three targets: universal rules (`SKILL.md`), stack playbooks (`overlays/`), and
-deterministic checks (`hooks/`).
+failures by class across every project's run log. Since 0.9.0 it routes fixes across three
+targets: universal rules (`SKILL.md`), stack playbooks (`overlays/`), and deterministic checks
+(`hooks/`). Release 1.0.0 was built by a hordev run on this repository; its assumptions and
+failures are in `.hordev/assumptions.md` and `.hordev/run-log.md`.
 
 ## Releasing
+
+### When a change needs a major version
+
+`README.md` lists what 1.x promises not to break under "What 1.0 promises". Removing or
+renaming any item there, or changing what it means, needs a major version. Adding to one
+is a minor version, for example a new failure class, a new `HORDEV_*` variable or a new
+skill. Skill wording, overlays, hook internals and evals are not promised and ship as
+patches. If unsure which a change is, it is a major version.
 
 ### When to release
 
@@ -148,23 +164,27 @@ update. A merged amendment is live as soon as the clone is pulled.
 
 ## Target architecture
 
-hordev is expected to ship as a Claude Code plugin, mirroring superpowers' structure:
+hordev ships as a Claude Code plugin, mirroring superpowers' structure:
 
 - `.claude-plugin/plugin.json` — plugin manifest (name, version, author, license, keywords).
-- `skills/<skill-name>/SKILL.md` — one directory per skill (`<= 200` lines, enforced
-  by `tests/skills-eval.test.sh`). `SKILL.md` carries YAML frontmatter with `name`
+  `marketplace.json` beside it is what installs read.
+- `skills/<skill-name>/SKILL.md` — one directory per skill (`<= 200` lines and 1,600 words,
+  enforced by `tests/skills-eval.test.sh`). `SKILL.md` carries YAML frontmatter with `name`
   and a trigger `description`. Stack-specific playbooks live under `overlays/` and
   supporting scripts live beside `SKILL.md`.
-- `hooks/` — lifecycle hooks: `session-start.sh` (`SessionStart`), `subagent-guard.sh`
-  (`PreToolUse`), `subagent-stop.sh` (`SubagentStop`), and `reflect.sh` (`Stop`).
+- `hooks/` — `hooks.json` registers `session-start.sh` (`SessionStart`), `subagent-guard.sh`
+  (`PreToolUse`), `subagent-stop.sh` (`SubagentStop`) and `reflect.sh` (`Stop`);
+  `lib.sh` holds what the subagent hooks and the wave gate share.
 - `scripts/` — tooling for versioning and git hooks.
-- `evals/` — fresh-model behavioral eval scenarios and runner.
-- `tests/` — dependency-free bash tests for hooks, scripts, and skill hygiene.
+- `evals/` — fresh-model scenarios (`scenarios/<skill>.md`), `run-evals.sh`, `live-hooks.sh`.
+- `tests/` — dependency-free bash tests for hooks, scripts, docs and skill hygiene.
+  `tests/docs.test.sh` checks the four public documents against the repository.
 
-Superpowers also carries per-harness adapter directories (`.codex-plugin`, `.pi`,
+Superpowers carries per-harness adapter directories (`.codex-plugin`, `.pi`,
 `.hermes-plugin`, `.cursor-plugin`, and similar) so its skills load outside Claude Code.
-Decide deliberately whether hordev takes on that portability surface — it is a real
-maintenance cost.
+hordev ships no per-harness adapters. A Codex launcher was proposed in PR #11; Codex
+support is deferred, and only the parts of that PR that also help Claude Code were taken.
+Taking on that portability surface is a real maintenance cost and needs a decision first.
 
 ### The entrypoint skill
 
