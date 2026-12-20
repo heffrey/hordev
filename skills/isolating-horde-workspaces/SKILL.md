@@ -28,21 +28,33 @@ Never run a horde in the user's checkout, and never on the default branch.
 
 ## Default: One Shared Worktree with File Ownership
 
-**Use this for most hordes.** Create one worktree for the entire horde. Agents coordinate via file ownership assigned in `decomposing-for-hordes`: each file belongs to exactly one agent. Why: Process isolation per agent wastes merging overhead when agents do not actually collide. Ownership suffices when files are disjoint.
+**Use this for most hordes.** One worktree serves the entire horde. Agents
+coordinate via file ownership assigned in `decomposing-for-hordes`: each file
+belongs to exactly one agent. Process isolation per agent wastes merging
+overhead when agents do not actually collide.
+
+Check whether this session is already pinned to a worktree. If it is, that
+worktree is the horde's: hand agents its path and add no second one. A refused
+write means the isolation is wrong: fix the path and re-dispatch, never tell an
+agent to write around it. If it is not, create one worktree for the horde:
 
 ```bash
-# Resolve the default branch instead of assuming origin/main. Repos use
-# master, have no remote, or name their default something else entirely.
-BASE=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) ||
-  BASE=$(git symbolic-ref --quiet --short HEAD)
-
-# Create shared horde worktree
-HORDE_ROOT=".claude/worktrees/horde-$(date +%s)"
-git worktree add "$HORDE_ROOT" "$BASE" -b "horde/run-$(date +%s)"
-cd "$HORDE_ROOT"
-
-# Verify you are in the new worktree
-git rev-parse --git-dir  # Should show worktree path, not .git
+TOP=$(git rev-parse --show-toplevel)
+# The two paths differ only inside a linked worktree. Compare absolute ones: in
+# a subdirectory of a plain checkout the relative forms differ as well.
+if [ "$(git rev-parse --path-format=absolute --git-dir)" != \
+     "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+  HORDE_ROOT=$TOP   # already pinned: this is the horde's worktree
+else
+  # Use the base branch the user named. Otherwise the remote's default, which
+  # is not always main. With no remote, the branch checked out now.
+  BASE=${USER_BASE:-$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD)} ||
+    BASE=$(git symbolic-ref --quiet --short HEAD)
+  RUN=$(date +%s)
+  HORDE_ROOT="$TOP/.claude/worktrees/horde-$RUN"
+  git worktree add "$HORDE_ROOT" "$BASE" -b "horde/run-$RUN"
+fi
+cd "$HORDE_ROOT" && git rev-parse --show-toplevel   # prints the horde's worktree
 ```
 
 All agents in this run work in `$HORDE_ROOT`. Their ownership is enforced by their task assignment in `dispatching-hordes`.
@@ -50,8 +62,11 @@ All agents in this run work in `$HORDE_ROOT`. Their ownership is enforced by the
 **Setup is not done until the worktree can run and typecheck.** A fresh worktree
 has none of the main checkout's untracked files. Before dispatching:
 
-- Give it an env file. Copy the main checkout's; when policy forbids reading
-  it, seed one from the committed sample (`.env.sample`, `.env.example`).
+- Carry in what the work needs. Look in the user's checkout for uncommitted or
+  untracked files the work needs, such as the env file, and copy only those
+  into the worktree. Never stash or discard the user's work. When policy
+  forbids reading an env file, seed one from the committed sample
+  (`.env.sample`, `.env.example`).
 - Run code generation (ORM clients, typegen, protobufs) **unsilenced** and
   check it printed success. A silenced generator that fails leaves a tree
   where every typecheck fails.
@@ -89,28 +104,12 @@ pin, refused the siblings' writes, and moved the orchestrator's cwd with it.
 The orchestrator creates every worktree before dispatch and hands each agent an
 absolute path to work at (or uses `isolation: "worktree"` on the Agent call).
 `hooks/subagent-guard.sh` (`PreToolUse`) also hard-blocks `EnterWorktree` and
-main-checkout writes from inside any subagent.
+main-checkout writes from inside any subagent while a wave is open. If the
+session is pinned, the pinned worktree is the horde's (see Default above).
 
 ## Sibling Repositories
 
-Work that spans two git repositories (an app and its marketing site, a service
-and its infrastructure repo) is two tracks, because a worktree belongs to one
-repository. `decomposing-for-hordes` gives the sibling's tasks a wave of their
-own; this is how that wave is isolated.
-
-- **Its own branch, in its own repository,** off that repository's default
-  branch, named for the same run in both (`horde/run-<id>`) so the two are
-  found together.
-- **Its own worktree inside the sibling repository**, created the same way as
-  above, before dispatch. Agents in that wave get that path and nothing from
-  the primary worktree.
-- **The orchestrator commits there too.** If the session cannot run git in the
-  sibling repository (a session isolated to one worktree may be refused), create
-  the sibling worktree and branch before isolating, or put the exact commands
-  in the report for the user to run. Sibling work written and never committed
-  is not done: a single checkout in that repository discards it, and nothing in
-  the primary branch shows it existed.
-- **The report names every branch**, one per repository.
+Work that spans two repositories is two tracks. Load `overlays/sibling-repos.md`.
 
 ## Shared-State Hazards and Mitigations
 
@@ -118,7 +117,8 @@ Ownership does not prevent these:
 
 | Hazard | Agents Affected | Mitigation |
 |--------|-----------------|-----------|
-| Git index (.git/index) | All in one worktree | Agents do not run git at all. The orchestrator commits, once the tree is coherent — see `dispatching-hordes`. A worktree has one index, and file ownership does not protect it. |
+| Git index (.git/index) | All in one worktree | Agents run no git that writes. The orchestrator commits, once the tree is coherent — see `dispatching-hordes`. A worktree has one index, and file ownership does not protect it. |
+| Working tree | All in one worktree | Any agent's stash, checkout, reset, clean or restore reaches every other agent's uncommitted files. The guard is the control; where hooks do not run, use per-agent isolation. |
 | Lockfiles (package-lock.json, Cargo.lock, poetry.lock) | All | `decomposing-for-hordes` must assign lockfile ownership to ONE agent. Others use `--locked` or equivalent to freeze. |
 | Generated artifacts (dist/, build/, __pycache__) | All | Assign to worktree owner. Add to .gitignore if not tracked. |
 | Dependency caches (node_modules/, target/) | All | One agent installs; others skip or use read-only cached versions. |
