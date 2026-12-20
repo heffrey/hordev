@@ -531,6 +531,130 @@ p=$(plt "$IDLE" '~/agent-a1.jsonl')
 OUT=$(cd "$OTHER" && printf '%s' "$p" | env -u HORDEV_GUARD HOME="$OTHER" bash "$HOOK" 2>&1); ST=$?
 judge "S16 a transcript path under ~: blocked" "edited no file"
 
+# S19: what the agent did decides before its words do. A plan quotes its prompt, so it
+# holds words such as "written" and "files changed".
+world
+QUOTES='I read the module first. Files changed, as written in the task: src/good.ts. The report will list the tests that passed.'
+ran() { # ran <command>: a Bash call with that command in it
+  local c=$1
+  c=${c//\\/\\\\}; c=${c//\"/\\\"}; c=${c//$'\n'/\\n}
+  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AbC","name":"Bash","input":{"command":"%s","description":"look: a > b"},"caller":{"type":"direct"}}]}}' "$c"
+}
+only_read() { block "$1" "$2" "ran nothing but commands that read" "start your report with BLOCKED" "whole report again"; }
+transcript "$PROMPTED" "$(used Read)" "$(used Grep)"
+only_read "S19 only read, in the words of finished work: blocked" "$(plt "$QUOTES")"
+silent "S19 only read, and nothing needed changing: silent" "$(plt 'Nothing needed changing: src/good.ts already exports it.')"
+only_read "S19 only read, made no changes: blocked" "$(plt 'I made no changes. Which of the two files should hold the helper?')"
+while IFS= read -r c; do
+  [ -n "$c" ] || continue
+  transcript "$PROMPTED" "$(used Read)" "$(ran "$c")"
+  only_read "S19 reads: $c" "$(plt "$QUOTES")"
+done <<'EOF'
+ls -la src test; cat package.json tsconfig.json 2>/dev/null | head -50
+grep -rnE "a > b; rm x|tee" src 2>&1 | sort | uniq -c
+for f in $(find . -name "*.ts"); do sed -n 1,20p "$f"; done
+find src -name '*.ts' -exec cat {} + ; find . -type f -print0 | xargs -0 grep -l 'rm -rf'
+git status --short && git log --oneline -3 && npx tsc --version
+cd src && N=3 wc -l *.ts || echo "it's none"   # count > 0
+if [ -f src/good.ts ]; then echo yes; else echo no; fi; test -e x || echo \>none
+(cd src; /usr/bin/awk '{ print $1 }' good.ts) < /dev/null &> /dev/null
+EOF
+while IFS= read -r c; do
+  [ -n "$c" ] || continue
+  transcript "$PROMPTED" "$(used Read)" "$(ran "$c")"
+  silent "S19 may have done the work: $c" "$(plt "$QUOTES")"
+done <<'EOF'
+npx vitest run
+cat src/good.ts && npm test
+echo "export const a = 1" > src/good.ts
+sed -i '' 's/a/b/' src/good.ts
+sed -Ei 's/a/b/' src/good.ts
+sort -o src/list.txt src/list.txt
+find . -name '*.bak' -delete
+find . -name '*.bak' -exec rm {} +
+ls *.bak | xargs -n 1 rm
+echo "$(make codegen)"
+echo `make codegen`
+python3 scripts/gen.py
+./build.sh
+cp src/good.ts src/b.ts
+FOO=1 make
+cat src/good.ts | tee src/b.ts
+if true; then make; fi
+bash -c 'make codegen'
+echo "unclosed
+EOF
+transcript "$PROMPTED" "$(ran $'cat > src/good.ts <<\'EOF\'\nexport const a = 1\nEOF')"
+silent "S19 may have done the work: a heredoc" "$(plt "$QUOTES")"
+transcript "$PROMPTED" "$(ran $'ls\nmake codegen')"
+silent "S19 may have done the work: the second line of a script" "$(plt "$QUOTES")"
+transcript "$PROMPTED" "$(ran "ls")" "$(ran "make codegen")" "$(ran "ls src")"
+silent "S19 may have done the work: one call of three" "$(plt "$QUOTES")"
+for t in Glob WebSearch ToolSearch Skill SendMessage SubagentHandback; do
+  transcript "$PROMPTED" "$(used "$t")"; only_read "S19 reads: the $t tool" "$(plt "$QUOTES")"
+done
+for t in Agent Monitor mcp__files__write; do
+  transcript "$PROMPTED" "$(used "$t")"; silent "S19 may have done the work: the $t tool" "$(plt "$QUOTES")"
+done
+
+# S20: a worker that states it is BLOCKED, or a need, may stop. One that only mentions
+# the words, as its prompt does, may not.
+transcript "$PROMPTED" "$(used Read)"
+while IFS= read -r m; do
+  [ -z "$m" ] || silent "S20 stated: $m" "$(plt "$m")"
+done <<'EOF'
+**BLOCKED before any edits: the test file is outside my OUTPUT.**
+## Status: BLOCKED (awaiting a decision)
+STATUS: BLOCKED.
+Task T4: BLOCKED. The schema has no such column.
+I read both files. BLOCKED: no network access.
+The value is 60,000, so I am reporting BLOCKED on that basis.
+I'm BLOCKED on the missing schema.
+The migration is BLOCKED: the column does not exist.
+- NEEDS FROM ORCHESTRATOR: choose A or B for listRates().
+EOF
+while IFS= read -r m; do
+  [ -z "$m" ] || only_read "S20 only mentioned: $m" "$(plt "$m")"
+done <<'EOF'
+I'll convert the parser first. If either check fails, I'll report BLOCKED with what I found.
+I start with src/good.ts. If the value differs, that is BLOCKED.
+Both paths exist, so nothing is BLOCKED. I start with src/good.ts.
+I start with src/good.ts and report BLOCKED if the generator needs network access.
+BLOCKED if the generator needs network access, otherwise I start with src/good.ts.
+BLOCKED: none. I start with src/good.ts.
+Anything that belongs elsewhere will go under NEEDS FROM ORCHESTRATOR.
+NEEDS FROM ORCHESTRATOR: none yet. I start with src/good.ts.
+EOF
+silent "S20 a need under its heading: silent" "$(plt "I read both files.${NL}${NL}## NEEDS FROM ORCHESTRATOR${NL}${NL}Choose one shape for the rate.")"
+only_read "S20 nothing under the heading: blocked" "$(plt "I start with src/good.ts.${NL}${NL}## NEEDS FROM ORCHESTRATOR${NL}${NL}Nothing so far.")"
+transcript "$PROMPTED" "$(used Edit)"
+silent "S20 finished work with an offer at its end: silent" "$(plt 'The helper is in src/good.ts. Let me know if you want me to continue with the docs.')"
+
+# S21: who owes files. A reader may cite a worker's saved prompt, and may have an
+# OUTPUT that describes its answer. A worker may be handed only a path.
+transcript "$(said 'TASK: review the work of T1.\nWORKTREE: /w\n\nIts prompt is /w/.hordev/dispatch/a.md.\n\nREPORT: each bug.')" "$(used Read)"
+silent "S21 a reader that cites a worker's prompt: silent" "$(plt "$ANSWER")"
+transcript "$(said "$REVIEW\nOUTPUT (your last message):\n- one line per bug, with its cause.\n- what you did not check, e.g. the docs")" "$(used Read)"
+silent "S21 an OUTPUT of prose bullets: silent" "$(plt "$ANSWER")"
+transcript "$(said 'TASK: your whole task is in /w/.hordev/dispatch/a.md. Read it first.')" "$(used Read)"
+only_read "S21 a path handed over after TASK: blocked" "$(plt "$QUOTES")"
+for b in 'src/a.ts, src/b.ts' 'src/**, and the tests' '`src/a.ts` and `src/b.ts`' 'src/widgets/ and its tests' '!src/b.ts'; do
+  transcript "$(said "TASK: build it\nWORKTREE: /w\n\nOUTPUT:\n- $b")" "$(used Read)"
+  only_read "S21 an OUTPUT that opens with a path: $b" "$(plt "$QUOTES")"
+done
+for b in 'src/cart.js:12 and the cause, one line per bug' 'each bug in src/cart.js' 'yes/no, with the reason'; do
+  transcript "$(said "TASK: review it\nWORKTREE: /w\n\nOUTPUT:\n- $b")" "$(used Read)"
+  silent "S21 an OUTPUT that describes an answer: $b" "$(plt "$ANSWER")"
+done
+printf 'TASK: review\nWORKTREE: /w\n\nREPORT: one line per bug.\n' > "$WT/.hordev/dispatch/r1.md"
+transcript "$(said 'Your task is in /w/.hordev/dispatch/r1.md. It is about the work in /w/.hordev/dispatch/a.md.')" "$(used Read)"
+silent "S21 the first saved prompt it names is its own: silent" "$(plt "$ANSWER")"
+
+# S22: Claude Code's own agents, such as the one that suggests the user's next message,
+# stop too. Their type is empty and their transcript does not exist.
+p=$(plt 'Would you like me to finish src/stubby.ts?' "$OTHER/none.jsonl" | sed 's/"agent_type":"[^"]*"/"agent_type":""/')
+silent "S22 an agent with an empty type: silent" "$p"
+
 # S15: binary files are not scanned
 world
 printf 'PNG\000\001 // FIXME \000' > "$WT/src/logo.png"
