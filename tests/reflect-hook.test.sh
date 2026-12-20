@@ -87,6 +87,8 @@ printf '# Run log\n\n- WHAT: prose, not an entry\n' > "$M/.hordev/run-log.md"
 entry > "$M/.claude/worktrees/ok/.hordev/run-log.md"
 out=$(run_hook "$M")
 assert_contains "malformed log is flagged for rewriting" "$out" 'Malformed run log (.hordev/run-log.md)'
+validator=$(printf '%s' "$out" | sed 's/.*Malformed run log[^:]*: run \([^ ]*\) on it.*/\1/')
+[ "${validator#/}" != "$validator" ] && [ -f "$validator" ] && pass "and the validator it names can be run from any project" || fail "and the validator it names can be run from any project" "$validator"
 assert_not_contains "well-formed log is not flagged" "$out" 'Malformed run log (.claude/worktrees/ok'
 assert_contains "procedure is still quoted alongside the flag" "$out" "$SENTENCE"
 assert_json "flagged payload is valid JSON" "$out"

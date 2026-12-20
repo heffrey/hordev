@@ -171,6 +171,16 @@ mkrepo "$S/repo"; addwt "$S/repo" "$S/wt-b"; logat "$S/repo"; logat "$S/wt-b"
 hook "$S/wt-b"
 assert_contains "own log first, main checkout's by absolute path" "$out" "(.hordev/run-log.md, $S/repo/.hordev/run-log.md)."
 
+# Unit 9b: git before 2.36 has no "worktree list -z" and exits with a usage error.
+S=$(tmp); H=$(scratch); mkdir "$S/bin"
+real_git=$(command -v git)
+printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = -z ] && { echo "error: unknown switch z" >&2; exit 129; }; done\nexec "%s" "$@"\n' "$real_git" > "$S/bin/git"
+chmod +x "$S/bin/git"
+mkrepo "$S/repo"; addwt "$S/repo" "$S/wt old git"; logat "$S/wt old git"
+hook "$S/repo" PATH="$S/bin:$PATH"
+assert_contains "git without -z: the out-of-tree worktree is still found" "$out" "($S/wt old git/.hordev/run-log.md)"
+assert_empty "git without -z: no stderr" "$err"
+
 # Unit 10: the header says the hook calls git, and keeps its no-python rule.
 header=$(sed -n '1,/^set -/p' "$HOOK")
 assert_contains "header names git worktree list" "$header" "git worktree list"
