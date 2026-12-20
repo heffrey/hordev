@@ -84,6 +84,7 @@ assert_not_contains "and the ledger is not called ok" "$out" "ok:"
 rm -rf "$S" "$H/specs/middle.md"
 
 printf 'The ZZ-900 widget.\n' >> "$H/specs/noise.md"
+assert_contains "a failure says how to skip a prefix that is not a ledger's" "$(bash "$C" "$H" 2>&1 >/dev/null)" 'HORDEV_ID_IGNORE="ZZ"'
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?
 assert_status "HORDEV_ID_IGNORE extends the ignore list" "$status" 0
 

@@ -10,6 +10,11 @@ problems.
 - Paths are relative to the worktree, or absolute inside it. A path with a space
   or a comma goes in backticks.
 - A note goes only after ` — `, ` -- `, ` (` or ` #`.
+- Blank lines and indented lines, such as a wrapped note, stay inside the block.
+- A heading ends the block: a line that starts with `#`, `**`, `---` or two
+  capitals. So does any other line, such as "Touch nothing else.", but then a
+  bullet that gives a path is an error until the next heading. It may be a
+  surface that slipped out of the block, and its agent would be refused.
 - `*` stays inside a directory, `**` crosses directories, a trailing `/`
   means everything below it.
 

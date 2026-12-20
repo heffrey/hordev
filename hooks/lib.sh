@@ -194,11 +194,17 @@ wave_surfaces() {
 #   - admin/**
 #   Touch nothing else.
 #
-# The block is a line starting with OUTPUT and the bullets directly under it.
-# Each bullet is one path or glob, relative to the worktree or absolute inside
-# it, then optionally a note after " — ", " -- ", " (" or " #". A path with
-# spaces or commas goes in backticks. * stays within a directory, ** crosses
-# them, and a trailing / means everything below.
+# The block is a line starting with OUTPUT and the bullets under it. Each bullet
+# is one path or glob, relative to the worktree or absolute inside it, then
+# optionally a note after " — ", " -- ", " (" or " #". A path with spaces or
+# commas goes in backticks. * stays within a directory, ** crosses them, and a
+# trailing / means everything below.
+#
+# Blank lines and indented lines (a wrapped note) stay inside the block. A heading
+# ends it: a line that starts with #, **, --- or two capitals. Any other line ends
+# it too, and then a bullet that gives a path before the next heading is an error,
+# because it may be a surface that slipped out of the block. Past such a line, one
+# that ends in a colon counts as a heading.
 #
 # The gate and the hooks read prompts through this one parser, so a prompt the
 # gate accepts is one the hooks read the same way. Two real runs' prompts listed
@@ -214,6 +220,24 @@ dispatch_surfaces() {
     function bad(line, why) { printf "bad\t%d\t%s\n", line, why; problems++ }
     function cut_at(t, mark,    i) { i = index(t, mark); if (i > 0 && i < cut) cut = i }
 
+    function is_note(s) { return s ~ /^(—|--|\(|#)/ }
+    function has_path(w) { return w ~ /\// || w ~ /[.][A-Za-z0-9]+$/ }
+
+    # bare_path: a line with no bullet that is a path, or a path and a note.
+    function bare_path(t,    w, rest, numbered) {
+      numbered = sub(/^([0-9]+[.)]|[+]|•)[[:space:]]+/, "", t)
+      w = t; sub(/[[:space:]].*/, "", w)
+      rest = trim(substr(t, length(w) + 1))
+      return has_path(w) && (numbered || rest == "" || is_note(rest))
+    }
+    # gives_path: whether a bullet names a path first, where others hold a sentence.
+    function gives_path(t,    w, rest) {
+      w = t
+      if (sub(/^`/, "", w)) { sub(/`.*/, "", w); rest = trim(substr(t, length(w) + 3)) }
+      else { sub(/[[:space:],].*/, "", w); rest = trim(substr(t, length(w) + 1)) }
+      return has_path(w) || (w !~ /[[:space:]]/ && (rest == "" || is_note(rest)))
+    }
+
     function parse(t,    rest, p, i) {
       if (substr(t, 1, 1) == "`") {
         p = substr(t, 2)
@@ -221,14 +245,16 @@ dispatch_surfaces() {
         if (i == 0) { bad(NR, "unclosed backtick: " t); return }
         rest = trim(substr(p, i + 1))
         p = substr(p, 1, i - 1)
-        if (rest != "" && rest !~ /^(—|--|\(|#)/) {
+        if (rest != "" && !is_note(rest)) {
           bad(NR, "one path per bullet, with any note after an em dash: " t)
           return
         }
+        noted = (rest != "")
       } else {
         cut = length(t) + 1
         cut_at(t, " — "); cut_at(t, " -- "); cut_at(t, " ("); cut_at(t, " #")
         p = trim(substr(t, 1, cut - 1))
+        noted = (cut <= length(t))
         if (p ~ /[[:space:],]/) {
           bad(NR, "one path per bullet, with any note after an em dash: " t)
           return
@@ -253,15 +279,28 @@ dispatch_surfaces() {
       state = 1
       next
     }
-    state == 1 && /^[[:space:]]*$/ { next }
-    state && /^[[:space:]]*[-*][[:space:]]+/ {
-      state = 2
+    !state || /^[[:space:]]*$/ { next }
+    # state: 1 before the first bullet, 2 after it, 3 once a sentence has ended the block.
+    /^[[:space:]]*[-*][[:space:]]+/ {
       t = $0
       sub(/^[[:space:]]*[-*][[:space:]]+/, "", t)
-      parse(trim(t))
+      t = trim(t)
+      if (state == 3) {
+        if (gives_path(t) && !late++)
+          bad(NR, "bullet after the OUTPUT block; put it with the others, or start its section with a heading: " t)
+        next
+      }
+      state = 2
+      parse(t)
       next
     }
-    { state = 0 }
+    /^(#|[*][*]|---|[A-Z][A-Z])/ || (state == 3 && /:[[:space:]]*$/) { state = 0; next }
+    state < 3 && bare_path(trim($0)) && !(noted && /^[[:space:]]/) {
+      bad(NR, "a path needs a - bullet of its own: " trim($0))
+      next
+    }
+    /^[[:space:]]/ { next }
+    { state = 3 }
 
     END {
       if (!blocks) bad(0, "no OUTPUT block")
@@ -270,11 +309,10 @@ dispatch_surfaces() {
   ' "$2"
 }
 
-# path_matches_surfaces <path relative to the worktree>: reads patterns on
-# stdin, one per line. Exit 0 when one covers the path. Brackets and parentheses
-# are literal: app/[id]/page.tsx is a route, not a character class.
-path_matches_surfaces() {
-  awk -v target="$1" '
+# The awk function to_re, for the programs that match patterns: the regular
+# expression for one pattern. Brackets and parentheses are literal:
+# app/[id]/page.tsx is a route, not a character class.
+PATTERN_AWK='
     function to_re(g,    re, i, c) {
       re = "^"
       for (i = 1; i <= length(g); i++) {
@@ -291,6 +329,12 @@ path_matches_surfaces() {
       }
       return re "$"
     }
+'
+
+# path_matches_surfaces <path relative to the worktree>: reads patterns on
+# stdin, one per line. Exit 0 when one covers the path.
+path_matches_surfaces() {
+  awk -v target="$1" "$PATTERN_AWK"'
     $0 == "" { next }
     $0 == target || target ~ to_re($0) { found = 1; exit }
     END { exit !found }

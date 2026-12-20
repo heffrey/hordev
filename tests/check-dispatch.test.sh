@@ -312,4 +312,38 @@ assert_eq "W21 no check-ids.sh: status 2" "$ST" 2
 assert_contains "W21 no check-ids.sh: message names check-ids.sh" "$OUT" "check-ids.sh"
 assert_absent "W21 no check-ids.sh: no marker" "$D/.active"
 
+# --- W22: a blank line inside a block hides nothing from the overlap check
+mk_wave
+prompt s1.md 'src/one.ts' 'src/shared.ts'
+printf 'WORKTREE: %s\nOUTPUT:\n- src/two.ts\n\n- src/shared.ts\n' "$W" > "$D/s2.md"
+expect_check "W22 overlap below a blank line" "s2.md:5: s1.md and s2.md both own src/shared.ts" 1 "$W" s1.md s2.md
+
+# --- W23: a large wave is checked in seconds. Comparing every pair of paths used
+# to start a process per pair: 37 s for 20 prompts of 12 files.
+mk_wave
+i=0; names=""
+while [ "$i" -lt 20 ]; do
+  i=$((i + 1)); files=""
+  for j in 1 2 3 4 5 6 7 8 9 10 11; do files="$files src/m$i/f$j.ts"; done
+  # shellcheck disable=SC2086
+  prompt "big$i.md" $files "src/g$i/**"
+  names="$names big$i.md"
+done
+prompt last.md 'src/m7/f3.ts' 'src/g9/deep/x.ts'
+began=$SECONDS
+# shellcheck disable=SC2086
+run check "$W" $names last.md
+took=$((SECONDS - began))
+assert_eq "W23 both overlaps in a 21-prompt wave are found" "$OUT" \
+  $'last.md:5: big7.md and last.md both own src/m7/f3.ts\nlast.md:6: big9.md and last.md both own src/g9/deep/x.ts'
+if [ "$took" -le 10 ]; then pass "W23 21 prompts, 242 paths: within 10 s"; else fail "W23 21 prompts, 242 paths: within 10 s" "took $took s"; fi
+
+# --- W24: an ID that is not a ledger's. Nothing else says how to get past it.
+mk_wave
+printf 'TASK: PROJ-1234\nWORKTREE: %s\nOUTPUT:\n- src/t.ts\n' "$W" > "$D/t.md"
+run_err check "$W" t.md
+assert_contains "W24 a ticket ID: stderr names the variable that skips it" "$ERR" 'HORDEV_ID_IGNORE="PROJ"'
+OUT=$(env -u CLAUDE_CODE_SESSION_ID HORDEV_ID_IGNORE=PROJ bash "$GATE" check "$W" t.md 2>/dev/null); ST=$?
+assert_eq "W24 and with it set the wave passes" "$ST" 0
+
 finish

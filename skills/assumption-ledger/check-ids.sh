@@ -66,6 +66,8 @@ phantoms=$(find_phantoms) || exit 2   # pipefail: a file left unread is not a cl
 
 if [ -n "$phantoms" ]; then
   printf '%s\n' "$phantoms" | sed 's/$/ is cited but has no entry in the ledger/'
+  prefix=$(printf '%s\n' "$phantoms" | sed -n '1s/.* \([A-Z][A-Z]*\)-[0-9]*$/\1/p')
+  echo "check-ids.sh: if ${prefix:-a prefix}- is not a ledger's (a ticket, a standard), set HORDEV_ID_IGNORE=\"${prefix:-PREFIX}\"" >&2
   n=$(printf '%s\n' "$phantoms" | sed 's/.*: //' | sort -u | grep -c .)
   printf '\n%d assumption ID(s) cited and never written. Write each entry in %s, then re-run.\n' "$n" "$LEDGER"
   exit 1

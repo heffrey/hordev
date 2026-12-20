@@ -85,15 +85,35 @@ PROMPT="$W/prompt.md"
 parse() { printf '%s\n' "$@" > "$PROMPT"; dispatch_surfaces "$W" "$PROMPT"; }
 paths() { parse "$@" | awk -F '\t' '$1 == "path" { print $2 }' | tr '\n' ' '; }
 
-assert_eq "relative, noted, glob, directory and absolute paths parse; bullets after the block do not" \
+assert_eq "relative, noted, glob, directory and absolute paths parse; bullets under the next heading do not" \
   "$(paths 'TASK: x' 'OUTPUT — your entire write surface:' '- src/widget.ts' \
     '- ./test/widget.test.ts — new file' '- src/b.ts (new)' '- admin/**' '- docs/' "- $W/src/abs.ts" \
-    "- $REAL/src/real.ts" 'Touch nothing else.' '' '- not/a/surface.ts')" \
+    "- $REAL/src/real.ts" 'Touch nothing else.' '' 'RULES:' '- not/a/surface.ts')" \
   "src/widget.ts test/widget.test.ts src/b.ts admin/** docs/** src/abs.ts src/real.ts "
 assert_eq "a blank line after the header, a backticked path with a space, a route group" \
   "$(parse 'OUTPUT (your entire write surface):' '' '- `Sources/My View.swift` — new' '- app/(tabs)/index.tsx')" \
   "path${TAB}Sources/My View.swift${TAB}3
 path${TAB}app/(tabs)/index.tsx${TAB}4"
+
+# The block runs until something ends it, and nothing after it is dropped unsaid:
+# a surface the gate missed is a file its agent is refused.
+assert_eq "blank lines and a wrapped note stay inside the block" \
+  "$(parse 'OUTPUT:' '- src/a.ts — the parser, which' '  reads both formats' '' '- src/b.ts')" \
+  "path${TAB}src/a.ts${TAB}2
+path${TAB}src/b.ts${TAB}5"
+for h in '## Rules' 'RULES' 'VERIFY — paste the output:' '**Rules**' '---'; do
+  assert_eq "a heading ends the block: $h" "$(parse 'OUTPUT:' '- src/a.ts' "$h" '- run the tests')" "path${TAB}src/a.ts${TAB}2"
+done
+assert_eq "so does a line ending in a colon, once a sentence has closed the block" \
+  "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' 'Rules:' '- run the tests')" "path${TAB}src/a.ts${TAB}2"
+
+assert_eq "sentences in a list after the block are not surfaces" \
+  "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' '- run the tests' '- `npm test` must pass' '- Read docs/a.md first')" \
+  "path${TAB}src/a.ts${TAB}2"
+assert_eq "a note may wrap onto a line that is only a path" \
+  "$(parse 'OUTPUT:' '- src/a.ts — replaces' '  src/old.ts' '- `src/b.ts` (was' '  src/older.ts)')" \
+  "path${TAB}src/a.ts${TAB}2
+path${TAB}src/b.ts${TAB}4"
 
 # Forms real prompts used that a parser should not guess at.
 bad() { local name=$1 want=$2; shift 2; assert_contains "$name" "$(parse "$@")" "$want"; }
@@ -105,6 +125,15 @@ bad "a path into another worktree" "outside this worktree" 'OUTPUT:' '- /somewhe
 bad "a path that climbs out" "climbs out" 'OUTPUT:' '- ../sibling/x.ts'
 bad "no OUTPUT block" "no OUTPUT block" 'TASK: x' 'INPUT:' '- src/a.ts'
 bad "an OUTPUT block with no bullets" "lists no paths" 'OUTPUT:' 'Touch nothing.'
+bad "a bullet after a sentence" "bad${TAB}4${TAB}bullet after the OUTPUT block" 'OUTPUT:' '- src/a.ts' 'and its test:' '- test/a.ts'
+bad "a bullet after the sentence that closes the block" "bad${TAB}5${TAB}bullet after the OUTPUT block" 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' '- src/b.ts'
+bad "a sentence between the header and the bullets" "bad${TAB}3${TAB}bullet after the OUTPUT block" 'OUTPUT:' 'You may write only these:' '- src/a.ts'
+bad "a numbered item" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '2. src/b.ts'
+bad "a file with no extension after a sentence" "bad${TAB}4${TAB}bullet after the OUTPUT block" 'OUTPUT:' '- src/a.ts' 'and:' '- Makefile'
+bad "a backticked path after a sentence" "bad${TAB}4${TAB}bullet after the OUTPUT block" 'OUTPUT:' '- src/a.ts' 'and:' '- `src/my file.ts` — new'
+bad "an indented path with no bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '  src/b.ts'
+bad "another kind of bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '+ src/b.ts'
+bad "a path with no bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' 'src/b.ts'
 bad "two OUTPUT blocks" "second OUTPUT block" 'OUTPUT:' '- a.ts' '' 'OUTPUT:' '- b.ts'
 
 matches() { if printf '%s\n' "$2" | path_matches_surfaces "$1"; then echo yes; else echo no; fi; }

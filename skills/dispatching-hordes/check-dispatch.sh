@@ -55,18 +55,26 @@ WT=$(real_path "$2")
 shift 2
 DISP=$(real_path "$WT/.hordev/dispatch")
 
-is_glob() { case "$1" in *[*?]*) return 0 ;; *) return 1 ;; esac; }
-
-# both_own <pattern> <pattern>: the path both cover, printed; exit 1 when none.
-# Two different globs are not compared.
-both_own() {
-  if [ "$1" = "$2" ]; then printf '%s\n' "$1"; return 0; fi
-  if ! is_glob "$1" && is_glob "$2"; then
-    if printf '%s\n' "$2" | path_matches_surfaces "$1"; then printf '%s\n' "$1"; return 0; fi
-  elif is_glob "$1" && ! is_glob "$2"; then
-    if printf '%s\n' "$1" | path_matches_surfaces "$2"; then printf '%s\n' "$2"; return 0; fi
-  fi
-  return 1
+# overlaps: rows on stdin, as ROWS holds them. A line for each path that two
+# prompts own; the later prompt's bullet is the one reported. Two different globs
+# are not compared. One awk for the whole wave: a process per pair of paths took
+# 37 seconds on 20 prompts of 12 files.
+overlaps() {
+  awk -F '\t' "$PATTERN_AWK"'
+    {
+      n++; k[n] = $1 + 0; name[n] = $2; file[n] = $3; pat[n] = $4
+      glob[n] = ($4 ~ /[*?]/)
+      if (glob[n]) re[n] = to_re($4)
+      for (i = 1; i < n && k[i] < k[n]; i++) {
+        if (file[i] == file[n]) continue
+        both = ""
+        if (pat[i] == pat[n]) both = pat[n]
+        else if (glob[i] && !glob[n]) { if (pat[n] ~ re[i]) both = pat[n] }
+        else if (glob[n] && !glob[i]) { if (pat[i] ~ re[n]) both = pat[i] }
+        if (both != "") printf "%s:%s: %s and %s both own %s\n", $2, $5, name[i], $2, both
+      }
+    }
+  '
 }
 
 # worktree_problem <name> <prompt file>: a line when the prompt's WORKTREE line
@@ -131,17 +139,9 @@ for arg in "$@"; do
   [ -n "$w" ] && P3="$P3$w$NL"
 done
 
-# Class 2: two prompts in the wave own one path. The later prompt's bullet is reported.
-while IFS=$TAB read -r k1 n1 f1 pat1 ln1; do
-  [ -n "$k1" ] || continue
-  while IFS=$TAB read -r k0 n0 f0 pat0 ln0; do
-    [ -n "$k0" ] || continue
-    [ "$k0" -lt "$k1" ] || continue
-    [ "$f0" = "$f1" ] && continue
-    shared=$(both_own "$pat0" "$pat1") || continue
-    P2="$P2$n1:$ln1: $n0 and $n1 both own $shared$NL"
-  done <<< "$ROWS"
-done <<< "$ROWS"
+# Class 2: two prompts in the wave own one path.
+P2=$(printf '%s' "$ROWS" | overlaps)
+[ -n "$P2" ] && P2="$P2$NL"
 
 # Class 4: assumption IDs the ledger does not define. Only the missing-ID lines are forwarded.
 ids=$(bash "$CHECK_IDS" "$WT/.hordev" 2>/dev/null)
@@ -152,7 +152,11 @@ cited=$(printf '%s\n' "$ids" | LC_ALL=C awk -v d="$WT/.hordev/dispatch/" -v w="$
   index($0, w) == 1 { print substr($0, length(w) + 1); next }
   { print }
 ')
-[ -n "$cited" ] && P4="$cited$NL"
+if [ -n "$cited" ]; then
+  P4="$cited$NL"
+  prefix=$(printf '%s\n' "$cited" | sed -n '1s/.* \([A-Z][A-Z]*\)-[0-9]* is cited but.*/\1/p')
+  echo "check-dispatch.sh: if ${prefix:-a prefix}- is not a ledger's (a ticket, a standard), set HORDEV_ID_IGNORE=\"${prefix:-PREFIX}\"" >&2
+fi
 
 PROBLEMS="$P0$P1$P2$P3$P4"
 if [ -n "$PROBLEMS" ]; then
