@@ -28,6 +28,7 @@
 # (grep, sed, awk, sort). Never python, node, or jq: an earlier hook shelled out
 # to python3 and failed on every session where it was missing.
 set -uo pipefail
+export LC_ALL=C   # in a UTF-8 locale macOS sort takes many different names for equal
 
 input=$(cat 2>/dev/null || true)
 
@@ -259,6 +260,27 @@ if [ -n "$SEEN" ]; then
   [ -w "$SEEN" ] && by_entry=1
 fi
 
+# reflect_sent <log>: whether this session sent out its Reflect agent after the log's last
+# entry. That is how a run that follows using-hordev ends. Asking again cost it its final
+# message: the answer to this hook took the place of the run's summary. The entry and the
+# dispatch are often one message, so a minute before counts as after.
+sent=unread
+reflect_sent() {
+  local path at
+  if [ "$sent" = unread ]; then
+    sent=""
+    path=$(printf '%s' "$input" | sed -n 's/.*"transcript_path":[[:space:]]*"\([^"]*\)".*/\1/p')
+    [ -r "$path" ] || return 1
+    at=$(awk '/"name":"(Agent|Task)"/ && /improving-hordev/ && /proposed-amendments/ &&
+        match($0, /"timestamp":"[-0-9T:]+/) { t = substr($0, RSTART + 13, RLENGTH - 13) }
+      END { gsub(/[-T:]/, "", t); if (length(t) == 14) print substr(t, 1, 12) "." substr(t, 13) }' "$path")
+    [ -n "$at" ] && sent=$(mktemp "${TMPDIR:-/tmp}/hordev-reflect.XXXXXX" 2>/dev/null) || return 1
+    trap 'rm -f "$sent"' EXIT
+    TZ=UTC+0:01 touch -t "$at" "$sent"   # a zone one minute west of UTC adds the minute
+  fi
+  [ -n "$sent" ] && [ "$sent" -nt "$1" ]
+}
+
 grown=""
 malformed=""
 while IFS= read -r log; do
@@ -271,11 +293,15 @@ while IFS= read -r log; do
   if [ -n "$by_entry" ]; then
     new=$(log_keys "$log" | grep -vxF -f "$SEEN")
     [ -n "$new" ] || continue
-    printf '%s\n' "$new" >> "$SEEN"
   elif [ -e "$stamp" ] && [ ! "$log" -nt "$stamp" ]; then
     continue
   fi
+  # While a wave is open the run is not over: ask at a later Stop. A marker more than a
+  # day old was left behind.
+  [ -z "$(find "${log%/*}/dispatch/.active" -mtime -1 2>/dev/null)" ] || continue
+  [ -z "$by_entry" ] || printf '%s\n' "$new" >> "$SEEN"
   touch "$stamp" 2>/dev/null || true
+  ! reflect_sent "$log" || continue
   grown="${grown:+$grown, }${log#"$ROOT"/}"
   # Skills that write the log point at improving-hordev for its format, and the
   # agents writing it rarely load that skill. Logs written from memory came back

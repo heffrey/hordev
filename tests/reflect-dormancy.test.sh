@@ -52,6 +52,12 @@ assert_not_contains "and does not block" "$out" '"decision"'
 assert_json "message is valid JSON" "$out"
 [ -e "$S/home/dormant" ] && pass "dormant marker written" || fail "dormant marker written"
 
+# In a UTF-8 locale macOS sort takes these three names for one.
+J=$(scratch); build "$J" 3 10
+for n in "0 日本語" "1 日本人" "2 日本国"; do mv "$J/proj${n% *}" "$J/${n#* }"; sed "s|/proj${n% *}/|/${n#* }/|" "$J/home/runs.md" > "$J/r" && mv "$J/r" "$J/home/runs.md"; done
+out=$(printf '{}' | env LC_ALL=en_US.UTF-8 CLAUDE_PROJECT_DIR="$J/日本語" HORDEV_HOME="$J/home" bash "$HOOK")
+assert_contains "three projects named in Japanese are three projects" "$out" "across 3 projects"
+
 out=$(hook "$S")
 assert_empty "dormant: next Stop is silent" "$out"
 
@@ -160,12 +166,8 @@ chmod 755 "$T/home"
 # Eighty logs of a few entries each, as in a long-used index.
 rm -rf "$T/home" "$T"/proj*; build "$T" 8 80
 for log in "$T"/proj*/.claude/worktrees/*/.hordev/run-log.md; do entry other >> "$log"; entry other >> "$log"; touch -t "$OLDER" "$log"; done
-stop
-slow="took over 1s three times"
-for try in 1 2 3; do
-  t0=$(date +%s); stop; [ $(($(date +%s) - t0)) -le 1 ] && { slow=""; break; }
-done
-assert_empty "a Stop with eighty logs indexed and none changed takes a second at most" "$slow"
+stop; stop   # the first asks for Reflect, the second counts
+cheap "a Stop with eighty logs indexed and none changed takes at most 1 s of CPU time" 1 stop
 rm -rf "$T"
 
 rm -rf "$S"
