@@ -27,6 +27,17 @@ default in the same breath and keep building against it.
 1. **Ground in source, not docs.** Read existing interfaces on the branch being
    built; docs describe unmerged or historical state. Surface source-vs-doc
    disagreements instead of quietly trusting docs.
+   - Cite the primary source for every checkable fact. A third-party field,
+     subtype or shape the spec branches on quotes the provider's docs or a
+     captured payload. No citation makes it a ledger assumption, not a fact.
+     Name the exact upstream call for each fetch once. A fixture written from
+     the same claim corroborates nothing.
+   - Check a safety property against the code that enforces it. A requirement
+     naming a security or safety outcome ("non-fatal", "evicted", "sends
+     nothing") names the call or branch it depends on and what that code does
+     on the path that matters, not its documented interface. Read the control
+     flow: does the check throw or short-circuit before the property is
+     reached (a bad signature checked before a counter regression)?
 2. **Probe platform gates early.** Check entitlements, signing identities, API
    keys, paid tiers, and toolchain versions before committing the spec to them.
    Start slow/native builds against the unchanged tree now so toolchain failures
@@ -40,7 +51,8 @@ default in the same breath and keep building against it.
      `working` (do not rebuild). Scope only the delta.
    - **Reading:** Confirm that building the spec delivers what the verbatim
      request asks for (neither near-empty nor padded with unrequested extras).
-     Every added element gets a ledger entry with a reason or is removed.
+     A build that changes something the request never mentions is a misread
+     too, like a near-empty one. Reread the request and cut the extra.
 
 ## Process
 
@@ -50,10 +62,15 @@ default in the same breath and keep building against it.
 3. Record unilateral choices in `.hordev/assumptions.md` **before** citing any
    ID (`assumption-ledger` owns the format and `check-ids.sh`). Log only
    decisions a reasonable user might answer differently that change the build.
+   Status is one of open, confirmed, falsified. Any other value (an invented
+   "locked") parses fine and is invisible to a status-targeted QA pass.
 4. Write `.hordev/specs/<feature-name>.md`, sized to scope:
    - One surface (screen, endpoint, job): 300–400 words.
    - Several surfaces or a new data model: up to 800 words.
-   - Past 800 words: split into multiple specs.
+   - Past 800 words: split into multiple specs. The budget counts the spec's
+     own prose. The verbatim request block is excluded. A spec serving a slice
+     of a longer request quotes only that slice and names the saved request
+     file and line range for the rest.
    Only the orchestrator raises this budget, out loud (`dispatching-hordes`).
 5. **Hand off immediately.** If orchestrator, invoke `writing-tdds` in the same
    turn. If dispatched agent, return the spec path and stop. Never present the
@@ -70,7 +87,11 @@ Sections (in order):
 - **Operating context** (1 line): Team size and product stage so scope and
   infrastructure stay proportional.
 - **Goal** (1 sentence): What this builds and who uses it.
-- **Core scope** (3–5 bullets): In scope and explicitly out of scope.
+- **Core scope** (3–5 bullets): In scope and explicitly out of scope. A seam in
+  scope names both sides. For every Protocol, interface or port the spec
+  introduces, list the real implementation behind it (adapter, client,
+  driver), or say outright that the real side is out of scope and why. "X
+  through a seam" describes the seam, not X.
 - **Key assumptions** (3–5 bullets): Cited IDs already written in
   `.hordev/assumptions.md`.
 - **Success criteria** (2–3 testable statements).
@@ -78,6 +99,19 @@ Sections (in order):
 - **Edge cases** (2–3 bullets): Error handling, constraints, fallbacks.
 - **Data shape** (if relevant): Schema, types, or interface signature.
 - **Testing strategy** (1 paragraph): What tests matter most; what is deferred.
+
+## Changing a Spec Mid-Run
+
+A correction is a change like any other. Before issuing one, ask what the new
+version requires (state, lookahead, ordering, a dependency) and which tests
+stop measuring what they claim. After reversing a decision, grep the whole spec
+for the old design's wording, then tell every agent working from the file which
+reading wins.
+
+Grep for everything that consumes a placeholder before replacing it. When a
+spec swaps a placeholder or fabricated value for a real lookup, list the tests
+that depended on the fabricated value in the spec and give their files to the
+task that makes the change.
 
 ## Handoff to `writing-tdds`
 
@@ -96,6 +130,8 @@ Do NOT present the spec for approval, offer to refine it on feedback, or wait.
 - "I'll show the spec first" → Spec goes straight to `writing-tdds`.
 - "My stricter reading shrinks the build to almost nothing, safer" → Misread;
   reread the verbatim request.
+- "The extra only changes something small, and I logged it" → The build
+  changes something the request never mentions. Misread; cut it.
 
 ## Battle cry
 
