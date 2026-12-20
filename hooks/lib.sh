@@ -13,7 +13,8 @@
 # --- JSON -------------------------------------------------------------------
 
 # json_escape <string>: the string as the inside of a JSON string literal. For
-# short messages; Bash 3.2 takes seconds to substitute across a long one.
+# short messages; Bash 3.2 takes seconds to substitute across a long one. Other
+# control characters, which a path can hold, are dropped.
 json_escape() {
   local s=$1
   s=${s//\\/\\\\}
@@ -21,7 +22,7 @@ json_escape() {
   s=${s//$'\t'/\\t}
   s=${s//$'\r'/\\r}
   s=${s//$'\n'/\\n}
-  printf '%s' "$s"
+  printf '%s' "${s//[$'\x01'-$'\x1f']/}"
 }
 
 # json_field <key> [<after>]: reads a payload on stdin, prints the first string
@@ -61,8 +62,10 @@ json_field() {
 real_path() {
   local p=$1 d rest=""
   case "$p" in /*) ;; *) p="${2:-$PWD}/$p" ;; esac
-  p=$(LC_ALL=C awk -v p="$p" 'BEGIN {
-    n = split(p, part, "/")
+  # Through the environment, since awk -v stops at a newline and reads \b as a
+  # character. Split on a regex, since macOS awk also splits "/" at a newline.
+  p=$(P=$p LC_ALL=C awk 'BEGIN {
+    n = split(ENVIRON["P"], part, /\//)
     for (i = 1; i <= n; i++) {
       if (part[i] == "" || part[i] == ".") continue
       if (part[i] == "..") { if (depth > 0) depth--; continue }
@@ -198,8 +201,8 @@ wave_surfaces() {
 # The block is a line starting with OUTPUT and the bullets under it. Each bullet
 # is one path or glob, relative to the worktree or absolute inside it, then
 # optionally a note after " — ", " -- ", " (" or " #". A path with spaces or
-# commas goes in backticks. * stays within a directory, ** crosses them, and a
-# trailing / means everything below.
+# commas goes in backticks. * stays within a directory, ** crosses them, ? is any
+# one character, and a trailing / means everything below.
 #
 # Blank lines and indented lines (a wrapped note) stay inside the block. A heading
 # ends it: a line that starts with #, **, --- or two capitals. Any other line ends
@@ -209,7 +212,8 @@ wave_surfaces() {
 # is not a surface; it is reported as "other", and the gate prints it.
 #
 # 1.x reads every prompt that 1.0 accepts the same way, so a form that could not
-# mean what it says (a quoted path, {a,b}, a nested bullet) is refused, not guessed.
+# mean what it says (a quoted path, {a,b}, a nested bullet), or that no file can
+# match (src/a.ts:12, src//a.ts), is refused, not guessed.
 #
 # The gate and the hooks read prompts through this one parser, so a prompt the
 # gate accepts is one the hooks read the same way. Two real runs' prompts listed
@@ -221,7 +225,8 @@ wave_surfaces() {
 #   bad    <line, or 0 for the whole prompt>   <reason>
 #   other  <path named after the block>        <line>
 dispatch_surfaces() {
-  awk -v wt="${1%/}" -v real="$(real_path "$1")" '
+  WT=${1%/} REAL=$(real_path "$1") awk '
+    BEGIN { wt = ENVIRON["WT"]; real = ENVIRON["REAL"] }
     function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
     function bad(line, why) { printf "bad\t%d\t%s\n", line, why; problems++ }
     function cut_at(t, mark,    i) { i = index(t, mark); if (i > 0 && i < cut) cut = i }
@@ -289,7 +294,10 @@ dispatch_surfaces() {
         bad(NR, "a task that writes nothing stays out of the wave; leave its prompt out: " t)
         return
       }
-      if (p ~ /["<>|;]|^\047|^~|^[$][{A-Z]|[{][^}]*,|[^.][.:]$/) {
+      # Also refused, since no file could match it: a line number, a Markdown link, a note
+      # with no space before it, an exclusion.
+      if (p ~ /["<>|;]|^\047|^~|^[$][{A-Z]|[{][^}]*,|[^.][.:]$/ ||
+          p ~ /:[0-9]+(-[0-9]+)?$|^!|\]\(|[.][A-Za-z][A-Za-z0-9]*[(][^)]*[)]$/) {
         bad(NR, "not a path as it is on disk; write each one out, without quotes or punctuation: " t)
         return
       }
@@ -300,6 +308,7 @@ dispatch_surfaces() {
         else { bad(NR, "absolute path outside this worktree: " p); return }
       }
       if (p == "" || p == ".") { bad(NR, "bullet names no path: " t); return }
+      if (("/" p) ~ /\/\.?\//) { bad(NR, "not a path as it is on disk; it has an empty or . segment: " t); return }
       if (("/" p "/") ~ /\/\.\.\//) { bad(NR, "path climbs out with ..: " p); return }
       if (substr(p, length(p)) == "/") p = p "**"
       printf "path\t%s\t%d\n", p, NR
@@ -316,6 +325,7 @@ dispatch_surfaces() {
       if (w !~ /^\(/ && has_path(w)) bad(NR, "a path needs a - bullet of its own: " trim($0))
       next
     }
+    !blocks && !near && toupper($0) ~ /^[[:space:]#*_>-]*OUTPUT[[:space:]*_:]*$/ { near = NR; nearly = trim($0) }
     !blocks || /^[[:space:]]*$/ { next }
     # state: 1 before the first bullet, 2 after it, 3 once a sentence has ended the
     # block, 0 under a later heading.
@@ -349,7 +359,8 @@ dispatch_surfaces() {
     { if (state != 3) ended = "line " NR " (" trim($0) ")"; state = 3 }
 
     END {
-      if (!blocks) bad(0, "no OUTPUT block")
+      if (near && !blocks) bad(near, "the block opens with the bare word OUTPUT at the start of a line; this does not open one: " nearly)
+      else if (!blocks) bad(0, "no OUTPUT block")
       else if (!bullets && !problems)
         bad(0, "OUTPUT block lists no paths; give each its own - bullet, or leave a task that writes nothing out of the wave")
     }
@@ -381,7 +392,8 @@ PATTERN_AWK='
 # path_matches_surfaces <path relative to the worktree>: reads patterns on
 # stdin, one per line. Exit 0 when one covers the path.
 path_matches_surfaces() {
-  awk -v target="$1" "$PATTERN_AWK"'
+  TARGET=$1 awk "$PATTERN_AWK"'
+    BEGIN { target = ENVIRON["TARGET"] }
     found || $0 == "" { next }   # read on: the writer fails if this one stops early
     $0 == target || target ~ to_re($0) { found = 1 }
     END { exit !found }

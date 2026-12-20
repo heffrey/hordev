@@ -19,8 +19,9 @@ problems.
 - `*` stays inside a directory, `**` crosses directories, a trailing `/`
   means everything below it.
 - Write each path as it is on disk. Quotes, `<placeholders>`, `~/`, `$VAR/`,
-  `{a,b}`, a trailing `.` or `:`, a number instead of a bullet, a path on the
-  `OUTPUT` line itself and a bullet under a bullet are all errors.
+  `{a,b}`, a line number, a link, a `!` in front, a trailing `.` or `:`, a number
+  instead of a bullet, a path on the `OUTPUT` line itself and a bullet under a
+  bullet are all errors.
 - A task that writes nothing has no `OUTPUT`. Leave its prompt out of the wave;
   the stop gate does not judge an agent whose prompt lists no file.
 

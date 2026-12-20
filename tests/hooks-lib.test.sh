@@ -87,6 +87,13 @@ assert_eq "relative gitdir: the main checkout is still named" "$(project_root "$
 rm -rf "$OUT"
 assert_empty "a registered worktree whose directory is gone has no wave" "$(wave_roots "$R" s1)"
 
+# A path can hold a newline, a backslash or a control character. awk -v stops at the
+# first and rewrites the second, and the third breaks the JSON of a refusal.
+odd=$'src/a\nb\\b.ts'
+assert_eq "real_path keeps a newline and a backslash" "$(real_path "/nowhere/./$odd" 2>&1)" "/nowhere/$odd"
+if printf 'src/a\\b.ts\n' | path_matches_surfaces 'src/a\b.ts'; then pass "a backslash in a path is a backslash"; else fail "a backslash in a path is a backslash"; fi
+assert_eq "json_escape drops other control characters" "$(json_escape $'a\bb\x01c\td')" 'abc\td'
+
 # The matcher reads to the end. When it stopped at the first match the writer failed,
 # and pipefail made the guard refuse an agent its own file in a wave with many.
 if awk 'BEGIN { print "src/a.ts"; for (i = 1; i <= 20000; i++) print "src/other/" i ".ts" }' | path_matches_surfaces src/a.ts; then
@@ -149,6 +156,15 @@ bad "several files in one bullet" "bad${TAB}2${TAB}one path per bullet" 'OUTPUT:
 bad "several backticked files in one bullet" "bad${TAB}2${TAB}one path per bullet" 'OUTPUT:' '- `src/a.ts`, `src/b.ts`'
 bad "prose after the path" "bad${TAB}2" 'OUTPUT:' '- wrangler.toml: in [vars], a commented-out ID'
 bad "an instruction instead of a path" "bad${TAB}2" 'OUTPUT:' '- delete src/.gitkeep once the JSON exists'
+for b in 'src/a.ts:12' 'src/a.ts:12-40' '[src/a.ts](src/a.ts)' 'src/a.ts(new)' 'src//a.ts' 'src/./a.ts' '!src/config.ts' "$W//src/a.ts"; do
+  bad "a form that no file can match: $b" "bad${TAB}2${TAB}not a path as it is on disk" 'OUTPUT:' "- $b"
+done
+assert_eq "parentheses and digits that can be on disk are kept" "$(paths 'OUTPUT:' '- app/(tabs)/a.ts' '- docs/v1.2/notes' '- src/a(1).ts' '- a/.github/x.yml')" \
+  "app/(tabs)/a.ts docs/v1.2/notes src/a(1).ts a/.github/x.yml "
+for b in '## OUTPUT' '**OUTPUT:**' 'Output:' '- OUTPUT:' '  OUTPUT:' '__Output__'; do
+  bad "a heading that does not open the block: $b" "bad${TAB}2${TAB}the block opens with the bare word OUTPUT" 'TASK: x' "$b" '- src/a.ts'
+done
+assert_eq "a heading like that before the block is no matter" "$(paths '## Output' 'See below.' 'OUTPUT:' '- src/a.ts')" "src/a.ts "
 bad "a path into another worktree" "outside this worktree" 'OUTPUT:' '- /somewhere/else/.claude/worktrees/other/x.ts'
 bad "a path that climbs out" "climbs out" 'OUTPUT:' '- ../sibling/x.ts'
 bad "no OUTPUT block" "no OUTPUT block" 'TASK: x' 'INPUT:' '- src/a.ts'
