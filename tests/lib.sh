@@ -7,7 +7,10 @@
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FAILS=0
 
-scratch() { mktemp -d "${TMPDIR:-/tmp}/hordev-test.XXXXXX"; }
+# Every scratch directory of a test file lives in one root, removed when it exits.
+SCRATCH_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/hordev-test.XXXXXX") || exit 1
+trap 'chmod -R u+rwx "$SCRATCH_ROOT" 2>/dev/null; rm -rf "$SCRATCH_ROOT"' EXIT
+scratch() { mktemp -d "$SCRATCH_ROOT/XXXXXX"; }
 
 pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; [ $# -gt 1 ] && printf '        %s\n' "$2"; FAILS=$((FAILS + 1)); }

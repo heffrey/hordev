@@ -4,7 +4,8 @@ set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 
 TALLY="$REPO/skills/improving-hordev/tally-classes.sh"
-BOOT="$REPO/.hordev/run-log.md"
+# Both are copies. The project's own log grows, and counts taken from it go stale.
+BOOT="$REPO/tests/fixtures/run-logs/bootstrap-run.md"
 PRODUCT="$REPO/tests/fixtures/run-logs/product-run.md"
 
 row() { printf '%s\n' "$1" | grep -E "^$2 "; }
