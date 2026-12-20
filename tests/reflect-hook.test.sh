@@ -163,6 +163,13 @@ assert_empty "index has no duplicate paths after repeated Stops" "$dupes"
 # An unwritable index home costs the index, never the session.
 out=$(printf '{}' | CLAUDE_PROJECT_DIR="$Q" HORDEV_HOME="/dev/null/nope" bash "$HOOK"); status=$?
 assert_status "unwritable index home still exits 0" "$status" 0
+err=$(printf '{}' | CLAUDE_PROJECT_DIR="$Q" HORDEV_HOME="/dev/null/nope" bash "$HOOK" 2>&1 >/dev/null)
+assert_empty "and says nothing on stderr" "$err"
+RO=$(scratch)
+mkdir "$RO/runs.md"
+err=$(printf '{}' | CLAUDE_PROJECT_DIR="$Q" HORDEV_HOME="$RO" bash "$HOOK" 2>&1 >/dev/null)
+assert_empty "nor does an index that cannot be appended to" "$err"
+rm -rf "$RO"
 
 rm -rf "$P" "$Q" "$R" "$E" "$M" "$C" "$U" "$UH" "$F" "$INDEX_HOME"
 finish

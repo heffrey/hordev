@@ -20,6 +20,10 @@
 #      Look in both, and stamp each log beside itself so one worktree's
 #      reflection does not suppress another's.
 #
+# A worktree can sit anywhere on disk, so when git is present the hook also asks
+# git for the worktree list (git worktree list). Without git, only the
+# .claude/worktrees glob is searched.
+#
 # Deliberately depends on nothing but bash and the POSIX tools every system has
 # (grep, sed, awk, sort). Never python, node, or jq: an earlier hook shelled out
 # to python3 and failed on every session where it was missing.
@@ -49,22 +53,52 @@ json_escape() {
 
 # Every run log this hook sees goes into a user-level index, so Reflect can count
 # a failure class across projects instead of within one log. Best effort: a
-# read-only home costs the cross-run view, never the session.
+# read-only home costs the cross-run view, never the session. stderr is closed
+# before the append is tried, or the shell reports the failed append itself.
 INDEX_DIR="${HORDEV_HOME:-${HOME:+$HOME/.claude/hordev}}"
 register() {
   [ -n "$INDEX_DIR" ] || return 0
   mkdir -p "$INDEX_DIR" 2>/dev/null || return 0
   grep -qxF "$1" "$INDEX_DIR/runs.md" 2>/dev/null ||
-    printf '%s\n' "$1" >> "$INDEX_DIR/runs.md" 2>/dev/null || true
+    printf '%s\n' "$1" 2>/dev/null >> "$INDEX_DIR/runs.md" || true
 }
 
+phys() { (cd -P "$1" 2>/dev/null && pwd -P); }
+
+# consider <log>: lists a run log unless it is missing, its path holds a newline
+# (the list is newline-separated), or the same file was already listed under
+# another path. Physical paths decide sameness, so a symlink is not a second log.
 logs=""
-for log in "$ROOT/.hordev/run-log.md" "$ROOT"/.claude/worktrees/*/.hordev/run-log.md; do
-  # An unmatched glob stays literal and fails this test.
-  [ -r "$log" ] || continue
-  register "$log"
-  logs="$logs$log"$'\n'
+physseen=""
+consider() {
+  local p=$1 dir key
+  case "$p" in *$'\n'*) return 0 ;; esac
+  [ -r "$p" ] || return 0
+  dir=$(phys "$(dirname "$p")") || return 0
+  key="$dir/$(basename "$p")"
+  case $'\n'"$physseen" in *$'\n'"$key"$'\n'*) return 0 ;; esac
+  physseen="$physseen$key"$'\n'
+  register "$p"
+  logs="$logs$p"$'\n'
+}
+
+consider "$ROOT/.hordev/run-log.md"
+for log in "$ROOT"/.claude/worktrees/*/.hordev/run-log.md; do
+  consider "$log"
 done
+# Git lists every worktree of a repository, wherever it sits. Ask only when the
+# project is a repository's top level, so a subdirectory of a repository does not
+# borrow the repository's worktrees.
+if command -v git >/dev/null 2>&1; then
+  top=$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null)
+  if [ -n "$top" ] && [ "$top" = "$(phys "$ROOT")" ]; then
+    while IFS= read -r -d '' field; do
+      case "$field" in
+        "worktree "*) consider "${field#worktree }/.hordev/run-log.md" ;;
+      esac
+    done < <(git -C "$ROOT" worktree list --porcelain -z 2>/dev/null)
+  fi
+fi
 
 # Self-improvement is meant to stop once hordev is good enough. improving-hordev
 # defines "good enough" (When reflection goes dormant); this implements it.
@@ -113,20 +147,41 @@ distinct_runs() {
   done
 }
 
+# project_of <log>: the repository a run log belongs to. A worktree that is its own
+# top level belongs to its repository's common git directory, so two worktrees of
+# one repository are one project. Otherwise the path rule decides.
+project_of() {
+  local dir common top
+  dir=${1%/.hordev/run-log.md}
+  if command -v git >/dev/null 2>&1; then
+    top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)
+    if [ -n "$top" ] && [ "$top" = "$(phys "$dir")" ]; then
+      common=$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null)
+      case "$common" in /*) ;; *) common="$dir/$common" ;; esac
+      if common=$(phys "$common") && [ -n "$common" ]; then
+        printf '%s\n' "$common"
+        return 0
+      fi
+    fi
+  fi
+  dir=${1%/.hordev/run-log.md}
+  printf '%s\n' "${dir%%/.claude/worktrees/*}"
+}
+
 # Tally the most recent $RUNS distinct indexed logs that still exist. Prints the
 # tally, or nothing if there is no index or no tally script to run.
 recent_tally() {
   [ -n "$INDEX_DIR" ] && [ -r "$INDEX_DIR/runs.md" ] && [ -r "$TALLY" ] || return 0
   local window
-  window=$(grep -vE '^[[:space:]]*(#|$)' "$INDEX_DIR/runs.md" |
+  window=$(grep -vE '^[[:space:]]*(#|$)' "$INDEX_DIR/runs.md" 2>/dev/null |
     while IFS= read -r p; do [ -r "$p" ] && printf '%s\n' "$p"; done |
     distinct_runs | tail -n "$RUNS")
   [ -n "$window" ] || return 0
   set --
   while IFS= read -r p; do set -- "$@" "$p"; done <<< "$window"
   printf 'LOGS %s\n' "$#"
-  printf 'PROJECTS %s\n' "$(printf '%s\n' "$window" |
-    sed -e 's#/\.claude/worktrees/.*##' -e 's#/\.hordev/run-log\.md$##' | sort -u | grep -c .)"
+  printf 'PROJECTS %s\n' "$(while IFS= read -r p; do project_of "$p"; done <<< "$window" |
+    sort -u | grep -c .)"
   bash "$TALLY" "$@" 2>/dev/null
 }
 
@@ -168,7 +223,7 @@ esac
 # about every entry ever written.
 by_entry=""
 if [ -n "$SEEN" ]; then
-  if [ ! -e "$SEEN" ] && : >> "$SEEN" 2>/dev/null; then
+  if [ ! -e "$SEEN" ] && : 2>/dev/null >> "$SEEN"; then
     while IFS= read -r log; do
       [ -n "$log" ] || continue
       stamp="$(dirname "$log")/.reflected"
