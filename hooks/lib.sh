@@ -10,6 +10,10 @@
 #
 # Depends on bash 3.2+ and POSIX tools only.
 
+# Bytes, not letters: in a UTF-8 locale macOS awk and sort take many different names
+# for equal, docs/日本語.md and docs/日本人.md among them.
+export LC_ALL=C
+
 # --- JSON -------------------------------------------------------------------
 
 # json_escape <string>: the string as the inside of a JSON string literal. For
@@ -27,10 +31,9 @@ json_escape() {
 
 # json_field <key> [<after>]: reads a payload on stdin, prints the first string
 # value of "key", unescaped. With <after>, looks only past that key, which is
-# how tool_input's file_path is told from a top-level field. In the C locale, since
-# macOS awk otherwise stops at a byte that is not UTF-8 and reads nothing.
+# how tool_input's file_path is told from a top-level field.
 json_field() {
-  LC_ALL=C awk -v key="$1" -v after="${2:-}" '
+  awk -v key="$1" -v after="${2:-}" '
     { buf = (NR == 1 ? $0 : buf "\n" $0) }
     END {
       if (after != "") {
@@ -64,7 +67,7 @@ real_path() {
   case "$p" in /*) ;; *) p="${2:-$PWD}/$p" ;; esac
   # Through the environment, since awk -v stops at a newline and reads \b as a
   # character. Split on a regex, since macOS awk also splits "/" at a newline.
-  p=$(P=$p LC_ALL=C awk 'BEGIN {
+  p=$(P=$p awk 'BEGIN {
     n = split(ENVIRON["P"], part, /\//)
     for (i = 1; i <= n; i++) {
       if (part[i] == "" || part[i] == ".") continue
@@ -202,7 +205,7 @@ wave_surfaces() {
 # is one path or glob, relative to the worktree or absolute inside it, then
 # optionally a note after " — ", " -- ", " (" or " #". A path with spaces or
 # commas goes in backticks. * stays within a directory, ** crosses them, ? is any
-# one character, and a trailing / means everything below.
+# one character but /, and a trailing / means everything below.
 #
 # Blank lines and indented lines (a wrapped note) stay inside the block. A heading
 # ends it: a line that starts with #, **, --- or two capitals. Any other line ends
@@ -213,7 +216,8 @@ wave_surfaces() {
 #
 # 1.x reads every prompt that 1.0 accepts the same way, so a form that could not
 # mean what it says (a quoted path, {a,b}, a nested bullet), or that no file can
-# match (src/a.ts:12, src//a.ts), is refused, not guessed.
+# match (src/a.ts:12, src//a.ts), is refused, not guessed. A character refused here
+# that is in a real name is written as ?.
 #
 # The gate and the hooks read prompts through this one parser, so a prompt the
 # gate accepts is one the hooks read the same way. Two real runs' prompts listed
@@ -233,6 +237,14 @@ dispatch_surfaces() {
 
     function is_note(s) { return s ~ /^(—|--|\(|#)/ }
     function has_path(w) { return w ~ /\// || w ~ /[.][A-Za-z0-9]+$/ }
+    # names_more: whether a note goes on to a second path, as in "(new), src/b.ts (new)"
+    # or "— and src/b.ts". One that only mentions a path, "(was src/old.ts)", does not.
+    function names_more(note) {
+      if (!sub(/^\([^)]*\)[[:space:]]*([,;&+]|and[[:space:]]|plus[[:space:]])[[:space:]]*(and[[:space:]]+)?/, "", note) &&
+          !sub(/^(—|--|\(|#)[[:space:]]*([&+]|and[[:space:]]|plus[[:space:]])[[:space:]]*/, "", note)) return 0
+      sub(/^`/, "", note); sub(/[[:space:],`)].*/, "", note)
+      return note ~ /[^0-9]\/|[.][A-Za-z][A-Za-z0-9]*$/
+    }
 
     # bare_path: a line with no bullet that is a path, or a path and a note.
     function bare_path(t,    w, rest, numbered) {
@@ -275,7 +287,7 @@ dispatch_surfaces() {
         if (i == 0) { bad(NR, "unclosed backtick: " t); return }
         rest = trim(substr(p, i + 1))
         p = substr(p, 1, i - 1)
-        if (rest != "" && !is_note(rest)) {
+        if ((rest != "" && !is_note(rest)) || names_more(rest)) {
           bad(NR, "one path per bullet, with any note after an em dash: " t)
           return
         }
@@ -285,8 +297,9 @@ dispatch_surfaces() {
         cut_at(t, " — "); cut_at(t, " -- "); cut_at(t, " ("); cut_at(t, " #")
         p = trim(substr(t, 1, cut - 1))
         noted = (cut <= length(t))
-        if (p ~ /[[:space:],]/) {
-          bad(NR, "one path per bullet, with any note after an em dash: " t)
+        if (p ~ /[[:space:],]/ || names_more(trim(substr(t, cut)))) {
+          bad(NR, "one path per bullet, with any note after an em dash" \
+            (p ~ /^[^,]*\/[^,\/]*[[:space:]][^,\/]*[.][A-Za-z0-9]+$/ ? "; a path that holds a space goes in backticks: " : ": ") t)
           return
         }
       }
@@ -294,14 +307,18 @@ dispatch_surfaces() {
         bad(NR, "a task that writes nothing stays out of the wave; leave its prompt out: " t)
         return
       }
-      # Also refused, since no file could match it: a line number, a Markdown link, a note
-      # with no space before it, an exclusion.
-      if (p ~ /["<>|;]|^\047|^~|^[$][{A-Z]|[{][^}]*,|[^.][.:]$/ ||
-          p ~ /:[0-9]+(-[0-9]+)?$|^!|\]\(|[.][A-Za-z][A-Za-z0-9]*[(][^)]*[)]$/) {
-        bad(NR, "not a path as it is on disk; write each one out, without quotes or punctuation: " t)
+      # Also refused, since no file could match it. By line: marks and variables; an
+      # exclusion, an import alias, a Markdown link, a shell pattern, a note in
+      # parentheses; curly quotes, "..." for a whole folder, bold; and something stuck to
+      # an extension, where the last two are any of — … → ✓ and a no-break space.
+      if (p ~ /["<>|;:\\]|^\047|^~|^[$][{A-Z]|^[$%][^\/]*\/|[{][^}]*,|[^.][.]$/ ||
+          p ~ /^!|^@\/|\]\(|[*?+@!][(]|[.][A-Za-z][A-Za-z0-9]*[[:space:]]*[(][^)]*[)]$/ ||
+          p ~ /“|”|^‘|…|(^|\/)\.\.\.(\/|$)|^[*][*][^*\/].*[^*\/][*][*]$/ ||
+          p ~ /[.][A-Za-z][A-Za-z0-9]*([#@]|\342[\200-\237]|\302\240)/) {
+        bad(NR, "not a path as it is on disk; write each path out, with nothing added to it such as quotes or :line: " t)
         return
       }
-      sub(/^(\.\/)+/, "", p)
+      sub(/^(\.\/+)+/, "", p)
       if (substr(p, 1, 1) == "/") {
         if (wt != "" && index(p, wt "/") == 1) p = substr(p, length(wt) + 2)
         else if (index(p, real "/") == 1) p = substr(p, length(real) + 2)
@@ -325,7 +342,7 @@ dispatch_surfaces() {
       if (w !~ /^\(/ && has_path(w)) bad(NR, "a path needs a - bullet of its own: " trim($0))
       next
     }
-    !blocks && !near && toupper($0) ~ /^[[:space:]#*_>-]*OUTPUT[[:space:]*_:]*$/ { near = NR; nearly = trim($0) }
+    !blocks && !near && toupper($0) ~ /^[[:space:]#*_>-]*OUTPUT[[:space:]*_:]*((—|--|\().*)?$/ { near = NR; nearly = trim($0) }
     !blocks || /^[[:space:]]*$/ { next }
     # state: 1 before the first bullet, 2 after it, 3 once a sentence has ended the
     # block, 0 under a later heading.
@@ -350,7 +367,10 @@ dispatch_surfaces() {
       next
     }
     !state { next }
-    /^(#|[*][*]|---|[A-Z][A-Z])/ || (state == 3 && /:[[:space:]]*$/) { state = 0; next }
+    /^(#|[*][*]|---|[A-Z][A-Z])/ || (state == 3 && /:[[:space:]]*$/) {
+      if (state == 1) { label = NR; labelled = trim($0) }
+      state = 0; next
+    }
     state < 3 && bare_path(trim($0)) && !(noted && /^[[:space:]]/) {
       bad(NR, "a path needs a - bullet of its own: " trim($0))
       next
@@ -361,6 +381,8 @@ dispatch_surfaces() {
     END {
       if (near && !blocks) bad(near, "the block opens with the bare word OUTPUT at the start of a line; this does not open one: " nearly)
       else if (!blocks) bad(0, "no OUTPUT block")
+      else if (!bullets && !problems && label)
+        bad(label, "a heading, so it ended the OUTPUT block before any path; list the paths directly under OUTPUT: " labelled)
       else if (!bullets && !problems)
         bad(0, "OUTPUT block lists no paths; give each its own - bullet, or leave a task that writes nothing out of the wave")
     }
@@ -381,7 +403,7 @@ PATTERN_AWK='
             if (substr(g, i + 1, 1) == "/") { i++; re = re "(.*/)?" }
             else re = re ".*"
           } else re = re "[^/]*"
-        } else if (c == "?") re = re "[^/]"
+        } else if (c == "?") re = re "([^/]|[\300-\377][\200-\277]+)"   # any UTF-8 character
         else if (index(".+()[]{}^$|\\", c) > 0) re = re "\\" c
         else re = re c
       }

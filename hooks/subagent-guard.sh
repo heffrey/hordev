@@ -47,7 +47,7 @@ deny() {   # deny <reason>: one line of JSON, nothing else
 # a frame. A command is judged when it ends. Strings to re-read, and the bodies of
 # heredocs that may hold a substitution, are queued and read after the text.
 git_writes() {
-  LC_ALL=C awk '
+  awk '
     function push(t) {
       sp++; FT[sp] = t; MODE[sp] = ""; NW[sp] = 0; WB[sp] = ""; IW[sp] = 0; SK[sp] = 0; FP[sp] = 0
     }
@@ -88,11 +88,15 @@ git_writes() {
       return 0
     }
     # opt_words: how many words option w of wrapper b takes. Short options come in
-    # groups, and only the last of one can take the next word: sudo -Hu root.
-    function opt_words(b, w,   k) {
+    # groups, and only the last of one can take the next word: sudo -Hu root. A letter
+    # in STUCK takes the rest of its own word, and never the next: git commit -Skey.
+    function opt_words(b, w,   k, c) {
       if (w ~ /^--/) return in_list(w, LONGVAL[b]) ? 2 : 1
-      for (k = 2; k <= length(w); k++)
-        if (index(SHORTVAL[b], substr(w, k, 1))) return (k == length(w)) ? 2 : 1
+      for (k = 2; k <= length(w); k++) {
+        c = substr(w, k, 1)
+        if (index(STUCK[b], c)) return 1
+        if (index(SHORTVAL[b], c)) return (k == length(w)) ? 2 : 1
+      }
       return 1
     }
     function skip_wrapper(f, i, b, n,   w, timed) {
@@ -179,6 +183,7 @@ git_writes() {
       if (in_list(s, " fetch pull ") && any_arg(f, j, n, " --dry-run ")) return 0   # -n means something else
       if (s == "commit") return !commit_dry(f, j, n)
       if (a1 ~ /^--show-current-patch/) return 0   # of am and rebase
+      if (s == "mergetool" && a1 == "--tool-help") return 0
       if (in_list(s, DENY)) return 1
       if (!in_list(s, COND)) return 0
       if (s == "stash") return !(a1 == "list" || a1 == "show")
@@ -205,7 +210,10 @@ git_writes() {
       if (s == "apply") return !any_arg(f, j, n, " --check --stat --numstat --summary ")
       if (s == "clean") return !dry_run(f, j, n, "e")
       if (s == "reflog") return in_list(a1, " delete drop expire write ")
-      if (s == "lfs") return in_list(a1, " checkout migrate prune pull push ") && !any_arg(f, j, n, " --dry-run ")
+      if (s == "lfs") {
+        if (a1 == "migrate" && a2 == "info") return 0
+        return in_list(a1, " checkout migrate prune pull push ") && !any_arg(f, j, n, a1 == "prune" ? " --dry-run -d " : " --dry-run ")
+      }
       if (s == "notes") return cnt > 0 && !(a1 == "list" || a1 == "show")
       if (s == "bisect") return !in_list(a1, " log terms ")
       return 0
@@ -439,7 +447,7 @@ git_writes() {
       SHORTVAL["xargs"] = "IJRSnPLsdEa"
       LONGVAL["xargs"] = " --max-args --max-procs --max-chars --delimiter --arg-file "
       SHORTVAL["exec"] = "a"; SHORTVAL["time"] = "of"
-      SHORTVAL["commit"] = "mFCct"
+      SHORTVAL["commit"] = "mFCct"; STUCK["commit"] = "S"
       LONGVAL["commit"] = " --message --file --reuse-message --reedit-message --fixup --squash --author --date --template --cleanup --trailer --pathspec-from-file "
       QN = 0; HLN = 0; found = 0
       reset_state("T")

@@ -45,6 +45,20 @@ assert_json() {
   if printf '%s' "$2" | jq -e . >/dev/null 2>&1; then pass "$1"; else fail "$1" "not valid JSON: $2"; fi
 }
 
+# cheap <name> <seconds> <command>...: runs the command in this shell, and fails if it
+# and its children used more CPU time than that. A limit on the clock failed in CI:
+# every test file runs at once, and a small machine starves some of them.
+cheap() {
+  local TIMEFORMAT='%U %S' name=$1 max=$2 log; shift 2
+  log=$(mktemp "$SCRATCH_ROOT/XXXXXX")
+  { time "$@"; } 2> "$log"
+  if tail -n 1 "$log" | tr , . | LC_ALL=C awk -v max="$max" '{ used = $1 + $2 } END { exit !(NR && used <= max) }'; then
+    pass "$name"
+  else
+    fail "$name" "seconds of CPU time, user and system: $(tail -n 1 "$log")"
+  fi
+}
+
 finish() {
   if [ "$FAILS" -eq 0 ]; then exit 0; fi
   printf '  %d failure(s)\n' "$FAILS"

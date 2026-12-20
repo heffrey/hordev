@@ -226,3 +226,16 @@ pack-refs	git pack-refs --all	always denied
 prune-packed	git prune-packed	always denied
 repack	git repack -ad	always denied
 subtree	git subtree pull --prefix=lib up main	always denied
+commit	git commit -F --dry-run	a message file of that name
+commit	git commit -C --dry-run	the commit whose message it takes
+commit	git commit -t --dry-run	a template of that name
+commit	git commit --file --dry-run	the same, long
+commit	git commit --author --dry-run -m x	the author is the next word
+commit	git commit -Sm x	signs and commits
+reflog	git reflog write refs/heads/x a b m	writes an entry
+lfs	git lfs checkout	writes the working tree
+lfs	git lfs migrate import --include=*.psd	rewrites history
+lfs	git lfs prune	deletes objects
+lfs	git lfs push origin main	writes to the remote
+lfs	git lfs push -d origin main	only prune has a short form
+mergetool	git mergetool --tool=vimdiff	writes the merged files

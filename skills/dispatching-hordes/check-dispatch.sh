@@ -158,6 +158,11 @@ for arg in "$@"; do
       bad) P1="$P1$name:$x: $y$NL" ;;
       other) OTHERS="$OTHERS$k$TAB$x$TAB$y$NL" ;;
       path)
+        # Seen only on disk: as written, neither would match the file it means.
+        case "$x" in
+          */'**') [ ! -f "$WT/${x%/\*\*}" ] || P1="$P1$name:$y: a file, not a folder: ${x%/\*\*}$NL" ;;
+          *) [ ! -d "$WT/$x" ] || P1="$P1$name:$y: a folder; write $x/ for everything in it$NL" ;;
+        esac
         ROWS="$ROWS$k$TAB$name$TAB$file$TAB$x$TAB$y$NL"
         SURF=$((SURF + 1)) ;;
     esac

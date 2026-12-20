@@ -131,6 +131,15 @@ w8 "W8 path climbs with .." '../x.ts' 'p.md:5: path climbs out with ..: ../x.ts'
 w8 "W8 prose after a path with no dash" 'delete src/.gitkeep once the JSON exists' \
   'p.md:5: one path per bullet, with any note after an em dash: delete src/.gitkeep once the JSON exists'
 
+# Two that only the disk can tell. The agent of the first was refused every file in it.
+mk_wave; mkdir -p "$W/src/widgets" "$W/app/[id]"; : > "$W/src/real.ts"
+prompt p.md 'src/widgets' 'src/real.ts/' 'app/[id]' 'src/widgets/' 'src/real.ts' 'src/new' 'src/*'
+run check "$W" p.md
+assert_eq "W8 a folder without its slash, a file with one: stdout" "$OUT" 'p.md:5: a folder; write src/widgets/ for everything in it
+p.md:6: a file, not a folder: src/real.ts
+p.md:7: a folder; write app/[id]/ for everything in it'
+assert_eq "W8 a folder without its slash: status 1" "$ST" 1
+
 # --- W9: class 1 for the whole prompt is line 0
 mk_wave
 printf 'TASK: x\nWORKTREE: %s\n' "$W" > "$D/d.md"
@@ -153,6 +162,10 @@ expect_check "W10 f.md first: glob later covers literal earlier" "a.md:5: f.md a
 
 mk_wave; prompt g.md 'docs/guide.md'; prompt h.md 'docs/'
 expect_check "W10 h.md: trailing slash covers a literal" "h.md:5: g.md and h.md both own docs/guide.md" 1 "$W" g.md h.md
+
+mk_wave; prompt i.md 'docs/日本語.md'; prompt j.md 'docs/日本人.md'
+OUT=$(LC_ALL=en_US.UTF-8 bash "$GATE" check "$W" i.md j.md 2>/dev/null); ST=$?; split
+assert_eq "W10 two names in Japanese, in a UTF-8 locale: no overlap" "$OUT" "wave ok: 2 prompts, 2 surfaces"
 
 mk_wave; prompt i.md 'admin/**'; prompt j.md 'admin/**'
 expect_check "W10 j.md: identical globs" "j.md:5: i.md and j.md both own admin/**" 1 "$W" i.md j.md
@@ -339,13 +352,10 @@ while [ "$i" -lt 20 ]; do
   names="$names big$i.md"
 done
 prompt last.md 'src/m7/f3.ts' 'src/g9/deep/x.ts'
-began=$SECONDS
 # shellcheck disable=SC2086
-run check "$W" $names last.md
-took=$((SECONDS - began))
+cheap "W23 21 prompts, 242 paths: at most 10 s of CPU time" 10 run check "$W" $names last.md
 assert_eq "W23 both overlaps in a 21-prompt wave are found" "$OUT" \
   $'last.md:5: big7.md and last.md both own src/m7/f3.ts\nlast.md:6: big9.md and last.md both own src/g9/deep/x.ts'
-if [ "$took" -le 10 ]; then pass "W23 21 prompts, 242 paths: within 10 s"; else fail "W23 21 prompts, 242 paths: within 10 s" "took $took s"; fi
 
 # --- W24: an ID that is not a ledger's. Nothing else says how to get past it.
 mk_wave

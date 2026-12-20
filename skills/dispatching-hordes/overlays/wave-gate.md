@@ -1,7 +1,7 @@
 # Dispatch Overlay: Wave Gate Details
 
-Load when writing OUTPUT blocks or when `check-dispatch.sh open` reports
-problems.
+Load when writing OUTPUT blocks, when handing a saved prompt to its agent, or
+when `check-dispatch.sh open` reports problems.
 
 ## OUTPUT grammar
 
@@ -16,14 +16,28 @@ problems.
   bullet that gives a path is an error, because it may be a surface that slipped
   out of the block. The next heading, or a later line that ends in a colon,
   starts a list of something else.
-- `*` stays inside a directory, `**` crosses directories, a trailing `/`
-  means everything below it.
-- Write each path as it is on disk. Quotes, `<placeholders>`, `~/`, `$VAR/`,
-  `{a,b}`, a line number, a link, a `!` in front, a trailing `.` or `:`, a number
-  instead of a bullet, a path on the `OUTPUT` line itself and a bullet under a
-  bullet are all errors.
+- `*` stays inside a directory, `**` crosses directories, `?` is any one
+  character but `/`. A folder ends in `/`, which means everything below it.
+- Write each path as it is on disk. Quotes, bold, `<placeholders>`, `~/`, `$VAR/`,
+  `@/`, `...`, `{a,b}`, a line number, a link, a `!` in front, a trailing `.` or
+  `:`, a second file after a note, a number instead of a bullet, a path on the
+  `OUTPUT` line itself and a bullet under a bullet are all errors. A character
+  that is refused but is really in the name is written as `?`.
 - A task that writes nothing has no `OUTPUT`. Leave its prompt out of the wave;
   the stop gate does not judge an agent whose prompt lists no file.
+
+## Handing a prompt to its agent
+
+Send the saved prompt as the whole message, or one line that hands it over:
+
+```
+Your whole task is in <absolute path of the saved prompt>. Read it first, then do exactly what it says.
+```
+
+The stop gate reads the OUTPUT list from either, so it needs no other marker. An
+agent that checks another's work can be given that agent's prompt too. Open its
+message with the verb ("Check ...") or say "change no file", and the gate takes it
+for a reader and lets it stop with its answer.
 
 ## What the gate does
 

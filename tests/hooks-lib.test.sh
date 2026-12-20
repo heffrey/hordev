@@ -18,10 +18,11 @@ assert_eq "newlines, tabs and quotes come back" \
 # In a UTF-8 locale macOS awk stops at a byte that is not UTF-8, and a guard that
 # reads nothing allows everything.
 bytes=$(printf '{"command":"git commit -m caf\351 \377","cwd":"/a\351/b"}')
+in_utf8() { LC_ALL=en_US.UTF-8 bash -c '. "$1"; shift; "$@" 2>&1' _ "$REPO/hooks/lib.sh" "$@" 2>/dev/null; }
 assert_eq "a payload with bytes that are not UTF-8 is still read" \
-  "$(printf '%s' "$bytes" | LC_ALL=en_US.UTF-8 json_field command 2>&1 | LC_ALL=C cut -c1-13)" "git commit -m"
+  "$(printf '%s' "$bytes" | in_utf8 json_field command | cut -c1-13)" "git commit -m"
 assert_eq "and a path with them still resolves" \
-  "$(LC_ALL=en_US.UTF-8 real_path "$(printf '/nope\351/../x')" 2>&1)" "/x"
+  "$(in_utf8 real_path "$(printf '/nope\351/../x')")" "/x"
 msg=$(printf 'say "hi"\\\n\tend')
 assert_eq "json_escape round-trips through json_field" \
   "$(printf '{"m":"%s"}' "$(json_escape "$msg")" | json_field m)" "$msg"
@@ -92,7 +93,7 @@ assert_empty "a registered worktree whose directory is gone has no wave" "$(wave
 odd=$'src/a\nb\\b.ts'
 assert_eq "real_path keeps a newline and a backslash" "$(real_path "/nowhere/./$odd" 2>&1)" "/nowhere/$odd"
 if printf 'src/a\\b.ts\n' | path_matches_surfaces 'src/a\b.ts'; then pass "a backslash in a path is a backslash"; else fail "a backslash in a path is a backslash"; fi
-assert_eq "json_escape drops other control characters" "$(json_escape $'a\bb\x01c\td')" 'abc\td'
+assert_eq "json_escape drops other control characters" "$(json_escape $'a\bb\x01c\td\x1be\x1f')" 'abc\tde'
 
 # The matcher reads to the end. When it stopped at the first match the writer failed,
 # and pipefail made the guard refuse an agent its own file in a wave with many.
@@ -156,15 +157,40 @@ bad "several files in one bullet" "bad${TAB}2${TAB}one path per bullet" 'OUTPUT:
 bad "several backticked files in one bullet" "bad${TAB}2${TAB}one path per bullet" 'OUTPUT:' '- `src/a.ts`, `src/b.ts`'
 bad "prose after the path" "bad${TAB}2" 'OUTPUT:' '- wrangler.toml: in [vars], a commented-out ID'
 bad "an instruction instead of a path" "bad${TAB}2" 'OUTPUT:' '- delete src/.gitkeep once the JSON exists'
-for b in 'src/a.ts:12' 'src/a.ts:12-40' '[src/a.ts](src/a.ts)' 'src/a.ts(new)' 'src//a.ts' 'src/./a.ts' '!src/config.ts' "$W//src/a.ts"; do
+for b in 'src/a.ts:12' 'src/a.ts:12-40' '[src/a.ts](src/a.ts)' 'src/a.ts(new)' 'src//a.ts' 'src/./a.ts' '!src/config.ts' "$W//src/a.ts" \
+  'src/a.ts:authorize' 'tests/test_a.py::test_b' 'src/a.ts:L12' 'new:src/a.ts' 'src/a.ts#L12' 'src/a.ts@main' 'src/widgets/...' \
+  'src/widgets/…' 'src\a.ts' '@/lib/a.ts' '$worktree/src/a.ts' '%WT%/src/a.ts' '“src/a.ts”' '‘src/a.ts’' '**src/a.ts**' 'src/@(a).ts' \
+  'src/*.ts?(x)' 'src/a.ts—new' 'src/a.ts→src/b.ts' '`src/a.ts (new)`' '“src/widgets/”' '‘src/widgets/’' $'src/a.ts\302\240'; do
   bad "a form that no file can match: $b" "bad${TAB}2${TAB}not a path as it is on disk" 'OUTPUT:' "- $b"
 done
 assert_eq "parentheses and digits that can be on disk are kept" "$(paths 'OUTPUT:' '- app/(tabs)/a.ts' '- docs/v1.2/notes' '- src/a(1).ts' '- a/.github/x.yml')" \
   "app/(tabs)/a.ts docs/v1.2/notes src/a(1).ts a/.github/x.yml "
-for b in '## OUTPUT' '**OUTPUT:**' 'Output:' '- OUTPUT:' '  OUTPUT:' '__Output__'; do
+assert_eq "so are names that look like one of those forms" \
+  "$(paths 'OUTPUT:' '- app/[...slug]/page.tsx' '- app/@modal/(...)photo/page.tsx' '- @types/a.d.ts' '- img/a@2x.png' '- src/#x.ts' '- C#/a.md' \
+     '- `docs/Plan — v2.md`' '- docs/日本語.md' '- src/routes/+page.svelte' '- **/*.test.ts' '- .//src/a.ts' '- {{cookiecutter.slug}}/setup.py')" \
+  'app/[...slug]/page.tsx app/@modal/(...)photo/page.tsx @types/a.d.ts img/a@2x.png src/#x.ts C#/a.md docs/Plan — v2.md docs/日本語.md src/routes/+page.svelte **/*.test.ts src/a.ts {{cookiecutter.slug}}/setup.py '
+# A note swallowed the second file of such a bullet, and its agent was refused it.
+for b in 'src/a.ts (new), src/b.ts (new)' '`src/a.ts` (new), `src/b.ts` (new)' 'src/a.ts (new) and src/b.ts' 'src/a.ts — and src/b.ts' \
+  'src/a.ts (plus src/a.test.ts)' 'src/a.ts -- & src/b.ts'; do
+  bad "a note that goes on to a second file: $b" "bad${TAB}2${TAB}one path per bullet" 'OUTPUT:' "- $b"
+done
+assert_eq "a note that only mentions one is a note" \
+  "$(paths 'OUTPUT:' '- src/a.ts (was src/old.ts)' '- src/b.ts — reads config.json, package.json' '- src/c.ts (new) and nothing else' \
+     '- src/d.ts — and its types' '- src/e.ts (new), e.g. the parser')" "src/a.ts src/b.ts src/c.ts src/d.ts src/e.ts "
+bad "a path with a space is told to use backticks" "backticks" 'OUTPUT:' '- src/My View.swift'
+for b in '## OUTPUT' '**OUTPUT:**' 'Output:' '- OUTPUT:' '  OUTPUT:' '> OUTPUT:' '__Output__' '## OUTPUT — your entire write surface' '**Output** (nothing else)'; do
   bad "a heading that does not open the block: $b" "bad${TAB}2${TAB}the block opens with the bare word OUTPUT" 'TASK: x' "$b" '- src/a.ts'
 done
-assert_eq "a heading like that before the block is no matter" "$(paths '## Output' 'See below.' 'OUTPUT:' '- src/a.ts')" "src/a.ts "
+bad "the first such heading is the one named" "bad${TAB}2${TAB}the block opens with the bare word OUTPUT" 'TASK: x' '## Output' '- src/a.ts' '**OUTPUT:**'
+assert_eq "a heading like that before the block is no matter" \
+  "$(parse '## Output' 'See below.' 'OUTPUT:' '- src/a.ts')" "path${TAB}src/a.ts${TAB}4"
+bad "a sentence that opens with Output is no such heading" "bad${TAB}0${TAB}no OUTPUT block" 'TASK: x' 'Output goes to the terminal.'
+printf '%s\n' 'OUTPUT:' '- src/a.ts' '## READ' '- /x/a\bd/src/c.ts' > "$SCRATCH_ROOT/slash.md"
+assert_eq "a worktree whose name holds a backslash" "$(dispatch_surfaces '/x/a\bd' "$SCRATCH_ROOT/slash.md")" \
+  "path${TAB}src/a.ts${TAB}2"$'\n'"other${TAB}src/c.ts${TAB}4"
+for b in '**Create:**' 'CREATE:' '## New files'; do
+  bad "a label that ends the block at once: $b" "bad${TAB}2${TAB}a heading, so it ended the OUTPUT block before any path" 'OUTPUT:' "$b" '- src/new.ts'
+done
 bad "a path into another worktree" "outside this worktree" 'OUTPUT:' '- /somewhere/else/.claude/worktrees/other/x.ts'
 bad "a path that climbs out" "climbs out" 'OUTPUT:' '- ../sibling/x.ts'
 bad "no OUTPUT block" "no OUTPUT block" 'TASK: x' 'INPUT:' '- src/a.ts'
@@ -215,5 +241,11 @@ assert_eq "brackets are literal" "$(matches 'app/[id]/page.tsx' 'app/[id]/*')" y
 assert_eq "a bracket is not a character class" "$(matches app/i/page.tsx 'app/[id]/*')" no
 assert_eq "a dot is literal" "$(matches src/axts 'src/a.ts')" no
 assert_eq "no pattern covers nothing" "$(matches src/a.ts '')" no
+# In a UTF-8 locale macOS awk and sort take many different names for equal.
+for loc in en_US.UTF-8 C.UTF-8 C; do
+  inloc() { LC_ALL=$loc bash -c '. "$1"; printf "%s\n" "$2" | path_matches_surfaces "$3" && echo yes || echo no' _ "$REPO/hooks/lib.sh" "$@" 2>/dev/null; }
+  assert_eq "$loc: another name in Japanese is another file" "$(inloc 'docs/日本語.md' 'docs/日本人.md')" no
+  assert_eq "$loc: ? is one character of any script" "$(inloc 'docs/caf?.md' 'docs/café.md')$(inloc 'docs/?.md' 'docs/日.md')$(inloc 'docs/?.md' 'docs/日本.md')" yesyesno
+done
 
 finish

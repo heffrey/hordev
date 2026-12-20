@@ -38,19 +38,8 @@ decode_context() {  # decode_context <hook stdout> <outfile>
   printf '%s' "$acc" > "$2"
 }
 
-# One timed attempt: 0 if the hook exits inside <seconds>. Kills it otherwise.
-within() {  # within <seconds> <root>
-  local n=$1 i=0 pid
-  CLAUDE_PLUGIN_ROOT=$2 /bin/bash "$HOOK" > "$D/timed" 2>/dev/null < /dev/null &
-  pid=$!
-  while [ "$i" -lt "$n" ]; do
-    sleep 1; i=$((i + 1))
-    kill -0 "$pid" 2>/dev/null || break
-  done
-  if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 1; fi
-  wait "$pid"
-}
-within_any() { local a; for a in 1 2 3; do within "$@" && return 0; done; return 1; }   # one clean attempt of three passes
+# start <root>: one start, stopped after 20 s of CPU time.
+start() { ( ulimit -t 20; CLAUDE_PLUGIN_ROOT=$1 exec /bin/bash "$HOOK" > "$D/timed" 2>/dev/null < /dev/null ); }
 
 # Unit 1: exact output and exact round trip, one fixture per row.
 # row <name> <printf format of the skill file> <expected JSON string body, as it appears in stdout>
@@ -110,11 +99,11 @@ size=$(decode_context "$(CLAUDE_PLUGIN_ROOT="$REPO" /bin/bash "$HOOK" < /dev/nul
 [ "${size:-0}" -gt 2000 ] && [ "$size" -le 10000 ] && pass "real skill: fits a hook's 10,000 characters" \
   || fail "real skill: fits a hook's 10,000 characters" "${size:-none} bytes"
 
-# Unit 5: time. Real skill under 1 s; the same text x10 under 3 s (today's loop is quadratic: minutes).
-within_any 1 "$REPO" && pass "real skill: finishes within 1 s" || fail "real skill: finishes within 1 s"
+# Unit 5: time. 0.8.5's loop was quadratic: 5.6 s for the skill, minutes for ten times it.
+cheap "real skill: at most 1 s of CPU time" 1 start "$REPO"
 mkdir -p "$D/big/skills/using-hordev"
 for i in 1 2 3 4 5 6 7 8 9 10; do cat "$real"; done > "$D/big/skills/using-hordev/SKILL.md"
-within_any 3 "$D/big" && pass "skill x10: finishes within 3 s" || fail "skill x10: finishes within 3 s"
+cheap "skill x10: at most 3 s of CPU time" 3 start "$D/big"
 out=$(cat "$D/timed")
 case "$out" in "$PRE"*"$POST") pass "skill x10: complete envelope" ;; *) fail "skill x10: complete envelope" ;; esac
 

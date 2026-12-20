@@ -295,7 +295,7 @@ deny "G9 EnterWorktree in the main checkout" "$(pl_tool EnterWorktree "$P")" Ent
 deny "G9 EnterWorktree below the main checkout" "$(pl_tool EnterWorktree "$P/apps/web")" EnterWorktree 'NEEDS FROM ORCHESTRATOR'
 allow "G9 EnterWorktree with no wave in the directory" "$(pl_tool EnterWorktree "$OTHER")"
 
-# G10: denied Bash commands (tests/fixtures/guard-denied.tsv, 226 rows).
+# G10: denied Bash commands (tests/fixtures/guard-denied.tsv, 239 rows).
 world
 n=0
 while IFS= read -r line; do
@@ -308,9 +308,9 @@ while IFS= read -r line; do
   n=$((n + 1))
   deny "G10 denied: ${cmd//$'\n'/⏎}" "$(pl_bash "$WT" "$cmd")" "git $sub" 'NEEDS FROM ORCHESTRATOR'
 done < "$REPO/tests/fixtures/guard-denied.tsv"
-if [ "$n" = 226 ]; then pass "G10 ran all 226 denied rows"; else fail "G10 ran all 226 denied rows" "ran $n"; fi
+if [ "$n" = 239 ]; then pass "G10 ran all 239 denied rows"; else fail "G10 ran all 239 denied rows" "ran $n"; fi
 
-# G11: allowed Bash commands (tests/fixtures/guard-allowed.tsv, 218 rows).
+# G11: allowed Bash commands (tests/fixtures/guard-allowed.tsv, 228 rows).
 world
 n=0
 while IFS= read -r line; do
@@ -321,7 +321,7 @@ while IFS= read -r line; do
   n=$((n + 1))
   allow "G11 allowed: ${cmd//$'\n'/⏎}" "$(pl_bash "$WT" "$cmd")"
 done < "$REPO/tests/fixtures/guard-allowed.tsv"
-if [ "$n" = 218 ]; then pass "G11 ran all 218 allowed rows"; else fail "G11 ran all 218 allowed rows" "ran $n"; fi
+if [ "$n" = 228 ]; then pass "G11 ran all 228 allowed rows"; else fail "G11 ran all 228 allowed rows" "ran $n"; fi
 
 # G12: write roots, every session directory against every target.
 world; SID=s1
@@ -464,24 +464,10 @@ mk_long_bash "$D24/b.json" 'EOF\ngit push origin main'
   printf '","file_path":"%s"},"tool_use_id":"toolu_01"}' "$WT/src/other.ts"
 } > "$D24/c.json"
 
-run_timed() {   # run_timed <seconds> <payload file>: sets OUT and ST; returns 1 when still running at the deadline
-  local secs=$1 pf=$2 n=0 d
-  d=$(scratch)
-  ( cd "$OTHER" && env -u HORDEV_GUARD -u CLAUDE_PROJECT_DIR bash "$HOOK" < "$pf" > "$d/out" 2>&1; echo $? > "$d/st" ) &
-  while [ ! -s "$d/st" ]; do
-    if [ "$n" -ge "$secs" ]; then kill $! 2>/dev/null; return 1; fi
-    sleep 1; n=$((n + 1))
-  done
-  OUT=$(cat "$d/out"); ST=$(cat "$d/st")
-  return 0
-}
+guard_on() { OUT=$(cd "$OTHER" && env -u HORDEV_GUARD -u CLAUDE_PROJECT_DIR bash "$HOOK" < "$1" 2>&1); ST=$?; }
 time_check() {   # time_check <name> <payload file> <silent|deny> [text the reason must contain]
-  local name=$1 f=$2 want=$3 try ok=0
-  for try in 1 2 3; do
-    if run_timed 2 "$f"; then ok=1; break; fi
-  done
-  if [ "$ok" != 1 ]; then fail "$name runs within 2 seconds" "still running at the deadline"; return; fi
-  pass "$name runs within 2 seconds"
+  local name=$1 f=$2 want=$3
+  cheap "$name takes at most 2 s of CPU time" 2 guard_on "$f"
   if [ "$want" = silent ]; then
     if [ "$ST" = 0 ] && [ -z "$OUT" ]; then pass "$name is silent"; else fail "$name is silent" "exit $ST: $OUT"; fi
   else
@@ -533,5 +519,13 @@ for at in "$P" "$WT"; do
   deny "G26 from ${at##*/}: not the horde's tree around it" "$(pl_file Write "$at" "$WT/src/a.ts")" 'another worktree'
   deny "G26 from ${at##*/}: no commit" "$(pl_bash "$at" 'git commit -m x')" 'git commit'
 done
+
+# G27: in a UTF-8 locale macOS awk takes these two names for equal, so an agent could
+# write the one nobody gave it.
+printf 'OUTPUT:\n- docs/日本語.md\n' > "$WT/.worktrees/agent-a/.hordev/dispatch/a.md"
+export LC_ALL=en_US.UTF-8
+allow "G27 a name in Japanese: its own" "$(pl_file Write "$WT" "$WT/.worktrees/agent-a/docs/日本語.md")"
+deny "G27 a name in Japanese: not another" "$(pl_file Write "$WT" "$WT/.worktrees/agent-a/docs/日本人.md")" '日本人.md'
+export LC_ALL=C
 
 finish

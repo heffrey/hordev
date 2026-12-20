@@ -215,6 +215,16 @@ git am --show-current-patch=diff	the same for am
 git bisect terms	prints the words in use
 git lfs ls-files	lists files
 git lfs env	prints settings
+git lfs prune --dry-run	lists what it would delete
+git lfs prune -d	the same, short
+git lfs migrate info --everything	reports sizes
+git mergetool --tool-help	lists the tools
+git commit --long	a status format implies a dry run
+git commit -Sm --dry-run	-S takes the rest of its word as the key, so this is a dry run
+git commit -uno --dry-run	-u takes the rest of its word too
+git --version stash	prints the version
+git -v stash	prints the version
+git -h stash	prints the manual
 time { git status; }	a group after time, read-only
 timeout $T git status	a duration held in a variable, read-only
 timeout 5 ls	no git at all
