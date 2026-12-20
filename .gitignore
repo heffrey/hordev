@@ -1,6 +1,9 @@
-# Reflection bookkeeping written by hooks/reflect.sh. The run log and the
-# assumption ledger beside it are worth committing; this stamp file is not.
-.hordev/.reflected
+# A run's working files stay local. Dispatch prompts carry absolute paths, and
+# this repository is public. The run log and the assumption ledger are the two
+# worth committing.
+.hordev/*
+!.hordev/run-log.md
+!.hordev/assumptions.md
 
 # Worktrees created by isolating-horde-workspaces during a run.
 .claude/worktrees/

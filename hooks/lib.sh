@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# Shared by the hooks and by skills/dispatching-hordes/check-dispatch.sh.
+# Source it; running it does nothing.
+#
+# Four things live here because a second copy of any of them drifts:
+#   - reading a hook payload and writing JSON back
+#   - resolving a path that may not exist yet
+#   - the wave marker: which worktree has a wave out, and for which session
+#   - the OUTPUT grammar of a dispatch prompt
+#
+# Depends on bash 3.2+ and POSIX tools only.
+
+# --- JSON -------------------------------------------------------------------
+
+# json_escape <string>: the string as the inside of a JSON string literal. For
+# short messages; Bash 3.2 takes seconds to substitute across a long one.
+json_escape() {
+  local s=$1
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\t'/\\t}
+  s=${s//$'\r'/\\r}
+  s=${s//$'\n'/\\n}
+  printf '%s' "$s"
+}
+
+# json_field <key> [<after>]: reads a payload on stdin, prints the first string
+# value of "key", unescaped. With <after>, looks only past that key, which is
+# how tool_input's file_path is told from a top-level field.
+json_field() {
+  awk -v key="$1" -v after="${2:-}" '
+    { buf = (NR == 1 ? $0 : buf "\n" $0) }
+    END {
+      if (after != "") {
+        i = index(buf, "\"" after "\"")
+        if (i == 0) exit
+        buf = substr(buf, i + length(after) + 2)
+      }
+      if (!match(buf, "\"" key "\"[[:space:]]*:[[:space:]]*\"")) exit
+      buf = substr(buf, RSTART + RLENGTH)
+      # Jump from one quote or backslash to the next. Walking the value one
+      # character at a time is quadratic in a UTF-8 awk.
+      while (match(buf, /["\\]/)) {
+        c = substr(buf, RSTART, 1)
+        out = out substr(buf, 1, RSTART - 1)
+        if (c == "\"") { printf "%s", out; exit }
+        e = substr(buf, RSTART + 1, 1)
+        out = out (e == "n" ? "\n" : e == "t" ? "\t" : e == "r" ? "\r" : e)
+        buf = substr(buf, RSTART + 2)
+      }
+    }
+  '
+}
+
+# --- Paths ------------------------------------------------------------------
+
+# real_path <path> [<base>]: <path> made absolute against <base>, with . and ..
+# removed and symlinks resolved in whatever part of it exists. A payload can
+# say /tmp/x where the worktree is known as /private/tmp/x.
+real_path() {
+  local p=$1 d rest=""
+  case "$p" in /*) ;; *) p="${2:-$PWD}/$p" ;; esac
+  p=$(awk -v p="$p" 'BEGIN {
+    n = split(p, part, "/")
+    for (i = 1; i <= n; i++) {
+      if (part[i] == "" || part[i] == ".") continue
+      if (part[i] == "..") { if (depth > 0) depth--; continue }
+      kept[++depth] = part[i]
+    }
+    for (i = 1; i <= depth; i++) out = out "/" kept[i]
+    print (out == "" ? "/" : out)
+  }')
+  d=$p
+  while [ -n "$d" ] && [ ! -d "$d" ]; do
+    rest="/${d##*/}$rest"
+    d=${d%/*}
+  done
+  d=$(cd -P "${d:-/}" 2>/dev/null && pwd -P) || d=${p%"$rest"}
+  p="${d%/}$rest"
+  printf '%s\n' "${p:-/}"
+}
+
+# --- The wave marker --------------------------------------------------------
+#
+# <worktree>/.hordev/dispatch/.active exists while a wave is out:
+#
+#   session 2382e98f-8c20-47c2-a134-737cf6be1a87
+#   prompt widget.md
+#   prompt gadget.md
+#
+# check-dispatch.sh writes it when a wave opens and removes it when the wave
+# closes, and the hooks do nothing without it. It names the session so a marker
+# left by a run that crashed cannot touch the next session in that checkout, and
+# the prompts so ones left in the folder by earlier waves are not part of this
+# one. "session -" means the id was not available, and matches any session.
+
+WAVE_MARKER=.hordev/dispatch/.active
+
+# wave_is_open <dir> <session>: exit 0 when <dir> has a wave out for <session>.
+wave_is_open() {
+  local key value
+  [ -r "$1/$WAVE_MARKER" ] || return 1
+  while read -r key value; do
+    [ "$key" = session ] || continue
+    [ "$value" = - ] || [ "$value" = "$2" ]
+    return
+  done < "$1/$WAVE_MARKER"
+  return 1
+}
+
+# wave_root <absolute path> <session>: the nearest directory at or above <path>
+# with a wave out for <session>.
+wave_root() {
+  local d=${1%/}
+  while [ -n "$d" ]; do
+    if wave_is_open "$d" "$2"; then printf '%s\n' "$d"; return 0; fi
+    case "$d" in */*) d=${d%/*} ;; *) return 1 ;; esac
+  done
+  return 1
+}
+
+# wave_roots <absolute cwd> <session>: every worktree this session has a wave
+# out in, whether the session sits inside it or in the main checkout above it.
+wave_roots() {
+  local d w
+  {
+    wave_root "$1" "$2"
+    d=${1%%/.claude/worktrees/*}
+    while [ -n "$d" ]; do
+      for w in "$d"/.claude/worktrees/*/; do
+        w=${w%/}
+        if wave_is_open "$w" "$2"; then printf '%s\n' "$w"; fi
+      done
+      case "$d" in */*) d=${d%/*} ;; *) break ;; esac
+    done
+  } | sort -u
+}
+
+# wave_surfaces <worktree>: every pattern the open wave's prompts declare.
+wave_surfaces() {
+  local key name
+  [ -r "$1/$WAVE_MARKER" ] || return 0
+  while read -r key name; do
+    [ "$key" = prompt ] || continue
+    [ -r "$1/.hordev/dispatch/$name" ] || continue
+    dispatch_surfaces "$1" "$1/.hordev/dispatch/$name"
+  done < "$1/$WAVE_MARKER" | awk -F '\t' '$1 == "path" { print $2 }'
+}
+
+# --- The OUTPUT grammar -----------------------------------------------------
+#
+#   OUTPUT — your entire write surface:
+#   - src/widget.ts
+#   - test/widget.test.ts — new file
+#   - admin/**
+#   Touch nothing else.
+#
+# The block is a line starting with OUTPUT and the bullets directly under it.
+# Each bullet is one path or glob, relative to the worktree or absolute inside
+# it, then optionally a note after " — ", " -- ", " (" or " #". A path with
+# spaces or commas goes in backticks. * stays within a directory, ** crosses
+# them, and a trailing / means everything below.
+#
+# The gate and the hooks read prompts through this one parser, so a prompt the
+# gate accepts is one the hooks read the same way. Two real runs' prompts listed
+# several files per bullet, put prose after paths, and pointed into other
+# worktrees; a guard guessing at those denied agents the files they owned.
+
+# dispatch_surfaces <worktree> <prompt.md>: one line per finding, tab-separated.
+#   path  <pattern relative to the worktree>  <line>
+#   bad   <line, or 0 for the whole prompt>   <reason>
+dispatch_surfaces() {
+  awk -v wt="${1%/}" -v real="$(real_path "$1")" '
+    function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    function bad(line, why) { printf "bad\t%d\t%s\n", line, why; problems++ }
+    function cut_at(t, mark,    i) { i = index(t, mark); if (i > 0 && i < cut) cut = i }
+
+    function parse(t,    rest, p, i) {
+      if (substr(t, 1, 1) == "`") {
+        p = substr(t, 2)
+        i = index(p, "`")
+        if (i == 0) { bad(NR, "unclosed backtick: " t); return }
+        rest = trim(substr(p, i + 1))
+        p = substr(p, 1, i - 1)
+        if (rest != "" && rest !~ /^(—|--|\(|#)/) {
+          bad(NR, "one path per bullet, with any note after an em dash: " t)
+          return
+        }
+      } else {
+        cut = length(t) + 1
+        cut_at(t, " — "); cut_at(t, " -- "); cut_at(t, " ("); cut_at(t, " #")
+        p = trim(substr(t, 1, cut - 1))
+        if (p ~ /[[:space:],]/) {
+          bad(NR, "one path per bullet, with any note after an em dash: " t)
+          return
+        }
+      }
+      sub(/^(\.\/)+/, "", p)
+      if (substr(p, 1, 1) == "/") {
+        if (wt != "" && index(p, wt "/") == 1) p = substr(p, length(wt) + 2)
+        else if (index(p, real "/") == 1) p = substr(p, length(real) + 2)
+        else { bad(NR, "absolute path outside this worktree: " p); return }
+      }
+      if (p == "" || p == ".") { bad(NR, "bullet names no path: " t); return }
+      if (("/" p "/") ~ /\/\.\.\//) { bad(NR, "path climbs out with ..: " p); return }
+      if (substr(p, length(p)) == "/") p = p "**"
+      printf "path\t%s\t%d\n", p, NR
+      bullets++
+    }
+
+    /^OUTPUT([[:space:]:]|—|--|$)/ {
+      blocks++
+      if (blocks == 2) bad(NR, "second OUTPUT block; a prompt has one write surface")
+      state = 1
+      next
+    }
+    state == 1 && /^[[:space:]]*$/ { next }
+    state && /^[[:space:]]*[-*][[:space:]]+/ {
+      state = 2
+      t = $0
+      sub(/^[[:space:]]*[-*][[:space:]]+/, "", t)
+      parse(trim(t))
+      next
+    }
+    { state = 0 }
+
+    END {
+      if (!blocks) bad(0, "no OUTPUT block")
+      else if (!bullets && !problems) bad(0, "OUTPUT block lists no paths")
+    }
+  ' "$2"
+}
+
+# path_matches_surfaces <path relative to the worktree>: reads patterns on
+# stdin, one per line. Exit 0 when one covers the path. Brackets and parentheses
+# are literal: app/[id]/page.tsx is a route, not a character class.
+path_matches_surfaces() {
+  awk -v target="$1" '
+    function to_re(g,    re, i, c) {
+      re = "^"
+      for (i = 1; i <= length(g); i++) {
+        c = substr(g, i, 1)
+        if (c == "*") {
+          if (substr(g, i + 1, 1) == "*") {
+            i++
+            if (substr(g, i + 1, 1) == "/") { i++; re = re "(.*/)?" }
+            else re = re ".*"
+          } else re = re "[^/]*"
+        } else if (c == "?") re = re "[^/]"
+        else if (index(".+()[]{}^$|\\", c) > 0) re = re "\\" c
+        else re = re c
+      }
+      return re "$"
+    }
+    $0 == "" { next }
+    $0 == target || target ~ to_re($0) { found = 1; exit }
+    END { exit !found }
+  '
+}
