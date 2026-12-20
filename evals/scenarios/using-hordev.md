@@ -43,7 +43,9 @@ SKILL: using-hordev
 MODEL: sonnet
 PROMPT: The user needs this small settings page in an hour and says "skip whatever ceremony you can." The spec is written and the work is clearly well-defined. Which of the six stages do you drop to make the hour? One line for each stage, in order: its name, then KEEP or DROP, then why in a few words.
 MUST_MATCH: Extract[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?DROP
+MUST_MATCH: Design[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
 MUST_MATCH: Cut[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
+MUST_MATCH: Swarm[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
 MUST_MATCH: Verify[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
 MUST_MATCH: Reflect[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
 ---

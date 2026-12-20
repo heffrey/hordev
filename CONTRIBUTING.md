@@ -75,10 +75,10 @@ script, skill or test.
 scenario in a fresh `claude -p` session; the filter matches a scenario ID or a skill
 name. It uses your Claude Code login, so a full run costs usage.
 
-`evals/live-hooks.sh [plugin-dir]` starts two headless haiku sessions in scratch
-repositories, one with a wave open and one without, and checks twelve things from what
-the repositories look like afterwards. Run it before releasing a change to `hooks/`.
-CI does not run it.
+`evals/live-hooks.sh [plugin-dir]` starts three headless haiku sessions in scratch
+repositories: one with a wave open, one with a wave open in auto mode, and one without.
+It checks fourteen things, nearly all from what the repositories look like afterwards.
+Run it before releasing a change to `hooks/`. CI does not run it.
 
 ## Opening a PR
 

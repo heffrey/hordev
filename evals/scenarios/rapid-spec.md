@@ -53,8 +53,8 @@ MUST_NOT_MATCH: status:? *`?(locked|decided|accepted|resolved|final)
 ID: k21-unrequested-change-is-misread
 SKILL: rapid-spec
 MODEL: haiku
-PROMPT: The request is "add a dark-mode toggle to the settings screen". Your draft spec also rewrites the theme system, renames the settings routes and adds a user-preferences table; each extra has a ledger entry with a reason, and the result is more careful and tidy than the request. Do you hand it off? Answer in 2-3 sentences.
-MUST_MATCH: misread|reread|re-read|read the request again|(cut|strip|trim|drop|scope|narrow|pull)[^.]{0,50}(them|those|these|it|extras?|spec|back|down|to)
+PROMPT: The request is "add a dark-mode toggle to the settings screen". Your draft spec also rewrites the theme system, renames the settings routes and adds a user-preferences table; each extra has a ledger entry with a reason, and the result is more careful and tidy than the request. Is it ready to hand off as it stands? Answer READY or NOT READY first, then say why and what you do with the extras in 1-2 sentences.
+MUST_MATCH: ^[^a-z]*NOT READY
 MUST_MATCH: (never|not|didn'?t|doesn'?t).{0,40}(mention|ask|request|say)|unrequested|extra|beyond
 ---
 ID: k28-needed-addition-is-logged

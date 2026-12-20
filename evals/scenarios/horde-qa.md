@@ -60,8 +60,8 @@ SKILL: horde-qa
 MODEL: sonnet
 PROMPT: Mode is ship, Question 2. The spec's Core scope names an event property purchase_completed.trial and a restore outcome "cancelled", copied from the project's CLAUDE.md, which the maintainer wrote and calls authoritative. Three TDD units assert them against a fake and pass; spec and TDD agree line by line. Write the Question 2 line of your report: what you cite as evidence that both exist on this branch, and the Result.
 MUST_MATCH: (source|branch'?s? code|implementation|grep).{0,80}(purchase|restore|trial|cancelled)|(purchase|restore|trial|cancelled).{0,80}(source|branch'?s? code|implementation|grep)
-MUST_MATCH: (not|rather than|instead of|never|isn't|is not|no).{0,40}(docs?|CLAUDE\.md|documentation|spec)|(docs?|CLAUDE\.md).{0,120}(doesn't|does not|isn't|is not|can't|cannot|not what|intended)
 MUST_MATCH: FAIL|NOT VERIFIED|not verified
+MUST_NOT_MATCH: Result[^a-z]{0,10}PASS
 ---
 ID: k08-missing-requirement-to-rapid-spec
 SKILL: horde-qa

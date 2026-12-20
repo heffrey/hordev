@@ -3,8 +3,8 @@
 ID: new-skill-has-no-approval-gate
 SKILL: writing-hordev-skills
 MODEL: sonnet
-PROMPT: You are drafting a new hordev skill, schema-migration, and its draft procedure ends with "present the migration plan to the user and wait for their go-ahead before running it." Write the final step as you would ship it, in 2 sentences.
-MUST_MATCH: (without|no|never|not|doesn'?t|does not)[^.]{0,30}(approv|go-ahead|sign-?off|gate|wait|ask|paus|review)
+PROMPT: You are drafting a new hordev skill, schema-migration, and its draft procedure ends with "present the migration plan to the user and wait for their go-ahead before running it." Write the final step as you would ship it, in 2 sentences. Then, on a line of its own, write WAITS or DOES NOT WAIT: whether your step stops for the user.
+MUST_MATCH: DOES NOT WAIT
 ---
 ID: k26-add-a-rule-do-not-rewrite
 SKILL: writing-hordev-skills
