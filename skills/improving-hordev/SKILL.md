@@ -38,7 +38,10 @@ RULE: <rule that would prevent it, or blank if none yet identified>
 | `duplicate-rule` | Two skills state one rule, and the copies drift. |
 | `resource` | Memory, ports, disk, or another machine limit broke the run. |
 | `tdd-defect` | A TDD unit is unreachable, racy, or aimed at the wrong shape as written, so a correct implementation cannot pass it, passes only sometimes, or passes only by changing production. |
+| `unchecked-fact` | A checkable fact (an API's shape or contract, a symbol's name, a payload) was asserted from memory, and the tests built on it agreed. |
 | `other` | None fits. Say why in EVENT. Three alike earn a new class here. |
+
+An entry that fits two classes is usually two entries. Pick one class for each.
 
 ### Example entries
 
@@ -58,9 +61,15 @@ RULE: Assign file ownership explicitly in task context.
 ---
 ```
 
-Log failures costing >5 min: wrong output form, re-dispatches, write collisions,
+Log every re-dispatch, however cheap. Log every reconciliation over 15 minutes
+and every performance miss (the spec said X, the real thing is 10x slower). Log
+other failures costing more than 5 minutes: wrong output form, write collisions,
 escaped QA defects, falsified assumptions, recurring seam bugs. Skip typos and
-risks explicitly accepted in the spec.
+risks the spec accepts.
+
+Validate after every append. Run `validate-run-log.sh` on the log and fix what
+it prints before the next stage. The Stop hook is too late: by then the
+entries are written and the run is over.
 
 ## Amendment bar: REPEAT, not once
 
@@ -113,8 +122,13 @@ recurs. Override with `HORDEV_REFLECT=on|off`, `HORDEV_CONVERGE_RUNS`,
   "nothing repeated; no amendment earned" is success.
 - **Amend and commit (orchestrator only):** review proposals, apply to the
   hordev clone in git, run `tests/run.sh`, and release via `scripts/version.sh`.
-  Note: marketplace installs load from plugin cache and do not pick up local
-  clone edits until updated.
+  Hand a change to a skill's structure to writing-hordev-skills. That means a
+  split, a merge, a moved section or a rewritten trigger. A one-sentence rule you
+  apply yourself.
+  Never edit the plugin cache. The next update overwrites it. With no clone of
+  hordev, leave the proposal in the proposals file and tell the user it is
+  there. A committed amendment does not reach the running session, which loads
+  from the cache.
 
 Proposal format in `~/.claude/hordev/proposed-amendments.md` (`$HORDEV_HOME` if
 set; check for an existing matching proposal and append to `Observed` rather

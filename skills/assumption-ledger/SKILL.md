@@ -78,6 +78,10 @@ explains why it is proportional to the spec's operating context.
 ## Status Lifecycle
 
 - **`open`**: live decision; surfaced at run end, targeted by `horde-qa`.
+  An entry that hands work to QA is listed in the QA plan by ID. The plan is the
+  list of entries to attack in the `horde-qa` dispatch prompt, and you copy the
+  ID there when you write the entry. "QA should attack it directly" in a status
+  line is lost if the stage is skipped or delayed.
 - **`confirmed`**: verified by tests, prototype, or UAT; keep for audit trail.
 - **`falsified`**: proven wrong. Never patch around it — if blast radius is
   `Large` or `Existential`, return to `rapid-spec` and replan; if small, update
