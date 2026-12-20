@@ -436,3 +436,63 @@ COST: systemic (2 times)
 CLASS: green-but-broken
 RULE: Before release, run a hook live in each permission mode and kind of session.
 ---
+
+EVENT: CI on macOS failed on a commit whose suite passed on Ubuntu and locally. Seven
+tests measured a hook against the clock while the suite ran all its files at once, and a
+busy runner took over a second for 0.2 s of work. They count CPU time now.
+SKILL: writing-tdds
+COST: one-off
+CLASS: tdd-defect
+RULE: Test a speed limit on CPU time, not on the clock.
+---
+
+EVENT: The first whole run from a plain request showed what no test of a part had. The
+Stop hook asked for Reflect after Reflect had written its proposals, and the answer to
+the hook took the place of the run's summary. The horde's worktree also showed up in the
+user's `git status`, where `git add .` commits it as a submodule.
+SKILL: horde-qa
+COST: systemic (3 times)
+CLASS: green-but-broken
+RULE: Before release, give one plain request to a fresh session, let the whole run
+finish, and read its last message.
+---
+
+EVENT: In a UTF-8 locale macOS awk and sort take many different non-ASCII names for
+equal. The guard let an agent write `docs/日本人.md` when it owned `docs/日本語.md`, and
+the wave gate called the two one file. No test had a non-ASCII name in it.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: green-but-broken
+RULE: A script that compares names sets LC_ALL=C, and its tests hold two names that
+differ only in non-ASCII letters.
+---
+
+EVENT: The corrected checkpoint still could commit the user's staged work to their own
+branch. `git worktree remove` can stop half way and leave the folder without its `.git`;
+git then finds the user's checkout above it. The fix had been tested with the folder
+gone, not with the folder half gone.
+SKILL: isolating-horde-workspaces
+COST: systemic (3 times)
+CLASS: green-but-broken
+RULE: A printed block that commits first checks that the folder it is in has its own
+`.git`.
+---
+
+EVENT: Eval patterns were widened until every right answer passed, and 15 of 22 wrong
+answers passed too. Two scenarios had rejected theirs before.
+SKILL: writing-hordev-skills
+COST: systemic (4 times)
+CLASS: tdd-defect
+RULE: Keep three wrong answers beside an eval pattern, and run them after every change
+to it.
+---
+
+EVENT: The stop gate judged a reviewer as the worker whose prompt its message named. The
+first fix was a list of ways to hand a prompt over. It knew all 117 real messages it was
+made from, and 26 of 42 that models then wrote for other situations.
+SKILL: writing-tdds
+COST: systemic (2 times)
+CLASS: green-but-broken
+RULE: Measure a rule about wording on messages written after the rule, for situations it
+was not made from.
+---

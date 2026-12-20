@@ -30,7 +30,7 @@ Rationale: The failures on record are agents running git directly and editing fi
 Rejected: Denying Bash redirection, or parsing every construct.
 Blast radius: Medium — one missed write surfaces at reconcile, in `git status`.
 Falsified by: A logged collision that came in through one of the named gaps.
-Checked: second QA pass, 2026-12-20: the gap list was incomplete, and grouped options (`sudo -Hu root`), heredoc bodies and `$((...))` got past it. Both are corrected. `tests/fixtures/guard-denied.tsv` is the list of what it refuses. Third pass: a heredoc given to a shell is a gap too, `time { … }` got past it, and seven dry runs were refused. The last two are corrected. No shell reads a heredoc in 9,242 commands from real sessions, so that one stays a gap.
+Checked: second QA pass, 2026-12-20: the gap list was incomplete, and grouped options (`sudo -Hu root`), heredoc bodies and `$((...))` got past it. Both are corrected. `tests/fixtures/guard-denied.tsv` is the list of what it refuses. Third pass: a heredoc given to a shell is a gap too, `time { … }` got past it, and seven dry runs were refused. The last two are corrected. Fourth pass: five of 8,592 commands from real sessions give a shell a heredoc with git in it. All five work in scratch folders, so it stays a named gap. Four more read-only forms were refused (`git lfs prune -d`, `git lfs migrate info`, `git mergetool --tool-help`, `git commit -Sm --dry-run`), and are corrected.
 Status: open
 ---
 
@@ -103,8 +103,18 @@ Decided: The transcript puts a worker in one of three groups. One that edited a 
 Rationale: A plan quotes its prompt, so the words of finished work and of a block are in it. What the agent ran is not a matter of wording.
 Rejected: A longer list of plan phrases; a model as judge, which costs a call at every stop.
 Blast radius: Small — a wrong block costs one turn, because the next stop always goes through.
-Falsified by: A finished worker sent back that had not read only, or a command that writes and is classed as reading.
-Checked: live, 2026-12-20: in auto mode an agent reports through a tool call and the hook runs inside it. A block there refuses the report, the agent works on, and its second report arrives. The same in interactive sessions, for plain agents and for named ones.
+Falsified by: A worker that edited a file and finished is sent back, or a worker that only read gets a plan through without stating a block or a need.
+Checked: live, 2026-12-20: in auto mode an agent reports through a tool call and the hook runs inside it. A block there refuses the report, the agent works on, and its second report arrives. The same in interactive sessions, for plain agents and for named ones. Fourth QA pass: commands that write were classed as reading (`find -exec rm`, `yq -i`, `sort -o`, awk that prints to a file), and are corrected. The list will miss others; the worker is then sent back once and says what it did.
+Status: open
+---
+
+## HV-020: A message that names a saved prompt hands it over, unless it reads like a review
+
+Decided: The stop gate takes an agent whose message names a saved prompt for the worker that owns its files, unless the message says it is a review: it opens with "check" or "compare", says "change no file", or says not to carry the prompt out.
+Rationale: The other way round does not hold. A rule made from 36 ways to hand a prompt over knew all 117 real ones, and 26 of 42 that models then wrote for other situations. The ways to ask for a review are few. On a new set the first version of this rule knew 46 of 47 hand-overs and 32 of 48 reviews. As it stands it knows all 238 hand-overs of the three sets and 121 of 141 reviews.
+Rejected: Judging every agent that names a saved prompt, which sends every reviewer back; a marker in the prompt, which an orchestrator can forget.
+Blast radius: Small — a review it misses is sent back once. Live, four of four such reviewers repeated their findings and changed no file. A worker it takes for a reviewer is not judged, as in 0.8.5.
+Falsified by: A hand-over taken for a review in a real run, or a reviewer that starts to edit after it is sent back.
 Status: open
 ---
 
