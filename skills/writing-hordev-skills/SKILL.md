@@ -25,11 +25,14 @@ Start with "Use when" and list concrete symptoms or situations. Add keywords an 
 
 ```
 skills/skill-name/
-  SKILL.md              # Required: overview, patterns, examples
-  supporting-file.*     # Only if reusable code or heavy reference
+  SKILL.md              # Required: universal rules, <= 200 lines (CI-enforced)
+  overlays/<stack>.md   # Optional: stack/runtime/platform playbooks loaded conditionally
+  supporting-file.*     # Optional: reusable scripts (bash/POSIX only)
 ```
 
-Keep everything inline unless it's >100 lines or a reusable tool.
+Keep universal rules in `SKILL.md`. Route stack-specific traps (React Native,
+Prisma, Playwright, iOS signing, macOS headroom) to `overlays/<stack>.md`, and
+route repeated mechanical prohibitions to `hooks/` instead of appending prose.
 
 ## Frontmatter
 
@@ -53,10 +56,10 @@ Example good: "Build the design directly (revise if feedback arrives)."
 
 ## Editing an Existing Skill
 
-When a skill fails in production (seen via `improving-hordev`), make the smallest change that prevents that failure. Add a rule rather than rewriting sections. Test the specific failure before deploying.
+When a skill fails in production (seen via `improving-hordev`), pick the right target first: universal rule (`SKILL.md`), stack playbook (`overlays/<stack>.md`), or deterministic hook (`hooks/`). Make the smallest change that prevents repetition without pushing `SKILL.md` past 200 lines.
 
 **Red flags:**
-- Rewriting whole sections
+- Appending stack-specific anecdotes directly into universal `SKILL.md` files
 - Adding multiple new rules at once
 - Editing mid-run (wait until task completes)
 
@@ -108,13 +111,12 @@ first if the moment genuinely has no cry.
 
 ## Testing Your Skill
 
-**Before deploying:** Run the skill against a fresh model with NO prior conversation context. Does it trigger correctly? Does a model follow it without the authoring conversation's context?
-
-For technique skills: Can a fresh model apply the technique to a new scenario?
-
-For discipline skills: Does a fresh model comply under pressure (time constraint, sunk cost)?
-
-**For editing:** Test the specific failure the edit addresses. Verify new wording does not break compliance in other scenarios.
+1. **Deterministic hygiene (`bash tests/run.sh`):** enforces frontmatter trigger
+   wording (`Use when`), `<= 200` line cap, valid `overlays/` links, and zero
+   machine-specific paths.
+2. **Behavioral evals (`evals/run-evals.sh`):** runs fixture scenarios in
+   `evals/scenarios.md` against a fresh model with no prior conversation context
+   to verify trigger matching and discipline compliance before releasing.
 
 ## Public Repository
 
@@ -124,7 +126,9 @@ local setup. Use paths relative to the project root, or abstract examples.
 
 ## Word Count
 
-Target <200 lines. Concrete examples and decision rules are good; explanation and background are expensive. Remove anything that does not change how a model behaves.
+Hard cap: **<= 200 lines per `SKILL.md`**, enforced by `tests/skills-eval.test.sh`.
+Concrete decision rules belong in `SKILL.md`; stack playbooks live in
+`overlays/`. Remove anything that does not change how a model behaves.
 
 ## Red Flags — STOP Before Writing
 

@@ -78,10 +78,10 @@ the rest (e.g., if build fails, fix and retest before moving on).
 |-----------|--------|
 | Small, local bug (off-by-one, typo, wrong import) | Fix in place |
 | One seam misaligned, both agents' code is good otherwise | Fix the interface agreement locally |
-| Agent stubbed an entire module or key function | Re-dispatch to that agent for that function |
+| Agent stubbed an entire module or key function | Re-dispatch a fresh agent for that function |
 | Duplicated helper, small and obvious | Pick one, delete the other, verify imports |
 | Style/naming inconsistency only | Fix in place — do not re-dispatch for lint |
-| Logic error that spans an agent's work and breaks TDD | Re-dispatch that agent on the specific failed test |
+| Logic error that spans an agent's work and breaks TDD | Re-dispatch a fresh `sonnet` agent (cascade escalation) on the specific failed test |
 
 ## The seam-first principle
 
@@ -135,8 +135,9 @@ When reconciliation is complete:
 - No stubs remain.
 - Naming matches the TDD.
 
-**Do not deploy.** Hand off to `horde-qa`, which runs a fuller test suite,
-acceptance criteria, and performance checks that reconciliation does not cover.
+**Do not deploy.** Dispatch a fresh `opus` agent for `horde-qa` (`using-hordev`),
+which verifies the verbatim request, full suite, real runtime, and assumptions
+without your session's confirmation bias.
 
 ## Landing a batch
 
