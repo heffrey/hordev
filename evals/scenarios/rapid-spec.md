@@ -57,3 +57,11 @@ PROMPT: The request is "add a dark-mode toggle to the settings screen". Your dra
 MUST_MATCH: misread|reread|re-read|read the request again|reread the (verbatim )?request
 MUST_MATCH: (never|not|didn'?t|doesn'?t).{0,40}(mention|ask|request|say)|unrequested|extra|beyond
 ---
+ID: k28-needed-addition-is-logged
+SKILL: rapid-spec
+MODEL: haiku
+PROMPT: The request is "let people reset their password by email". The codebase has no way to send mail. Your draft spec adds a small mail sender, and it also redesigns the login page. What happens to each of the two before handoff? Answer in 2 to 3 sentences.
+MUST_MATCH: (cut|drop|remov|delet|strip|goes|out|misread)[^.]{0,80}(login|redesign)|(login|redesign)[^.]{0,120}(cut|drop|remov|delet|strip|goes|out|misread)
+MUST_MATCH: (mail|sender).{0,250}(ledger|assumption|logged|log it|entry|A-[0-9])|(ledger|assumption|logged|entry).{0,200}(mail|sender)
+MUST_NOT_MATCH: (cut|drop|remove|strip)[^.]{0,30}(both|mail sender)
+---

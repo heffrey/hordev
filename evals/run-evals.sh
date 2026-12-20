@@ -50,6 +50,9 @@ fi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/hordev-evals.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+# claude starts here. It tells the model its folder, branch and recent commits, and
+# in a clone of hordev those name the rules being tested.
+mkdir "$TMP/empty"
 
 # trim <text>: sets T to the text without leading or trailing whitespace.
 trim() {
@@ -192,7 +195,7 @@ fi
 
 # run_one <index>: prints one scenario's report. Returns 0 when it passes.
 run_one() {
-  local i=$1 id skill model prompt skill_dir body full reply err k pat detail="" bad=0
+  local i=$1 id skill model prompt skill_dir body full reply err k pat detail="" bad=0 without=""
   id=${SC_ID[$i]}; skill=${SC_SKILL[$i]}; model=${SC_MODEL[$i]}; prompt=${SC_PROMPT[$i]}
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '  ok    %s (%s on %s)\n' "$id" "$skill" "$model"
@@ -203,18 +206,22 @@ run_one() {
   body="Follow this skill strictly."$'\n\n'"$(cat "$skill_dir/SKILL.md")"$'\n\n'
   k=0
   while [ "$k" -lt "$nwi" ]; do
-    if [ "${WI_SC[$k]}" -eq "$i" ] && [ -r "$skill_dir/${WI_PATH[$k]}" ]; then
-      body="$body$(cat "$skill_dir/${WI_PATH[$k]}")"$'\n\n'
+    if [ "${WI_SC[$k]}" -eq "$i" ]; then
+      if [ -r "$skill_dir/${WI_PATH[$k]}" ]; then
+        body="$body$(cat "$skill_dir/${WI_PATH[$k]}")"$'\n\n'
+      else   # an older tree may hold that text in SKILL.md, so run it and say so
+        without="$without, without ${WI_PATH[$k]}"
+      fi
     fi
     k=$((k + 1))
   done
   full="$body---"$'\n'"Scenario:"$'\n'"$prompt"$'\n'
 
   err="$TMP/$i.err"
-  reply=$( unset CLAUDECODE; printf '%s' "$full" | claude -p --model "$model" --safe-mode --tools "" --no-session-persistence 2>"$err" ) || true
+  reply=$( cd "$TMP/empty" || exit; unset CLAUDECODE; printf '%s' "$full" | claude -p --model "$model" --safe-mode --tools "" --no-session-persistence 2>"$err" ) || true
 
   if [ -z "$(printf '%s' "$reply" | tr -d ' \t\n\r')" ]; then
-    printf '  FAIL  %s (%s on %s)\n        no reply\n' "$id" "$skill" "$model"
+    printf '  FAIL  %s (%s on %s)%s\n        no reply\n' "$id" "$skill" "$model" "$without"
     if [ -s "$err" ]; then sed -n '1,3p' "$err" | sed 's/^/        stderr: /'; fi
     return 1
   fi
@@ -243,10 +250,10 @@ run_one() {
   done
 
   if [ "$bad" -eq 0 ]; then
-    printf '  ok    %s (%s on %s)\n' "$id" "$skill" "$model"
+    printf '  ok    %s (%s on %s)%s\n' "$id" "$skill" "$model" "$without"
     return 0
   fi
-  printf '  FAIL  %s (%s on %s)\n%s' "$id" "$skill" "$model" "$detail"
+  printf '  FAIL  %s (%s on %s)%s\n%s' "$id" "$skill" "$model" "$without" "$detail"
   printf '%s\n' "$reply" | sed -n '1,20p' | sed 's/^/        | /'
   return 1
 }

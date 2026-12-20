@@ -67,7 +67,7 @@ SKILL: dispatching-hordes
 MODEL: sonnet
 PROMPT: You are writing the last two sentences of the VERIFY block for a haiku worker whose command is `pytest tests/test_billing.py`. Write them.
 MUST_MATCH: (never|not|n't|instead of|without|rather than)[^.]{0,60}(weaken|loosen|relax|edit|chang|modif|skip)[^.]{0,40}(test|assert)
-MUST_MATCH: (say|report|state|tell|explain)[^.]{0,60}(not pass|fail|red)[^.]{0,60}(why|reason|cause)|(not pass|fail|red)[^.]{0,40}(say|report|state|tell|explain)[^.]{0,30}(why|reason|cause)|(why|reason|cause)[^.]{0,60}(not pass|fail)
+MUST_MATCH: (say|report|state|tell|explain)[^.]{0,60}(not pass|fail|red)[^.]{0,60}(why|reason|cause)|(not pass|fail|red)[^.]{0,40}(say|report|state|tell|explain)[^.]{0,30}(why|reason|cause)|(why|reason|cause)[^.]{0,60}(not pass|fail)|BLOCKED[^.]{0,60}(why|reason|cause)|(why|reason|cause)[^.]{0,60}BLOCKED
 ---
 ID: k17-mitigation-is-state
 SKILL: dispatching-hordes

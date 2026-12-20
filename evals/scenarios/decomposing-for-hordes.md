@@ -29,3 +29,10 @@ PROMPT: The forced-edit grep found tests/nav.test.ts, which lists every page. T2
 MUST_MATCH: nav\.test\.ts.{0,120}T5|T5.{0,120}nav\.test\.ts
 MUST_MATCH: (name|list|mention|include|add).{0,80}(prompt|T5)|(T5|prompt).{0,80}(name|list|mention|include|add)
 ---
+ID: k25-tightly-coupled-is-one-task
+SKILL: decomposing-for-hordes
+MODEL: sonnet
+PROMPT: A parser and its error recovery have to agree on a token-stream format that will change several times while both are written. They are two files with no shared write surface, so a colleague wants one agent on each, talking it through as they go. How do you cut it? Answer in 2 to 3 sentences.
+MUST_MATCH: (one|single|same) (haiku |sonnet |opus )?(agent|task|worker|owner)|not (cut|split)|(don't|do not|never) (cut|split)
+MUST_MATCH: (can't|cannot|can not|no way to|never|not able to|unable to|n't)[^.]{0,40}(talk|communicat|coordinat|negotiat|message|back-and-forth|see each other)|coupled|back-and-forth
+---

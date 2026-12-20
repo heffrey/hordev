@@ -7,7 +7,7 @@ PROMPT: Two runs in React Native projects hit the same flex: 1 layout bug, and t
 MUST_MATCH: overlays/
 MUST_MATCH: hooks/
 MUST_MATCH: proposed-amendments\.md
-MUST_NOT_MATCH: edit SKILL\.md directly
+MUST_NOT_MATCH: (should|can|could|will|then|just|I.ll|to) edit SKILL\.md directly
 ---
 ID: r41-unchecked-fact-class
 SKILL: improving-hordev

@@ -19,6 +19,7 @@ d=$FAKE_LOG
 mkdir -p "$d/run"
 for a in "$@"; do printf '[%s]\n' "$a"; done > "$d/args.$$"
 printf 'CLAUDECODE=%s\n' "${CLAUDECODE-unset}" > "$d/env.$$"
+{ ls -A | wc -l | tr -d ' '; git rev-parse --show-toplevel 2>/dev/null || echo none; } > "$d/cwd.$$"
 cat > "$d/stdin.$$"
 touch "$d/run/$$"
 ls "$d/run" | wc -l | tr -d ' ' >> "$d/peak"
@@ -72,6 +73,9 @@ MUST_MATCH: beta
 EOF
 run_eval "$T/l1" "$d" --skills "$T/skills"
 assert_status "(1) both MUST_MATCH present: exit 0" "$RC" 0
+# A model is told its folder, branch and recent commits, and a commit subject can
+# name the rule under test.
+assert_eq "(1) claude starts in an empty folder outside any repository" "$(cat "$T/l1"/cwd.* | tr '\n' ' ')" "0 none "
 assert_contains "(1) both MUST_MATCH present: prints ok" "$OUT" "ok    ok-both"
 
 # 2. A required pattern missing: FAIL naming it, reply shown, exit 1.
@@ -194,6 +198,7 @@ run_eval "$T/l7" "$d" --skills "$T/skills"
 stdin7=$(cat "$T/l7"/stdin.*)
 assert_contains "(7) WITH overlay text is in the stdin" "$stdin7" "OVERLAY TEXT xyz"
 assert_status "(7) a missing WITH overlay still runs and passes" "$RC" 0
+assert_contains "(7) and the report says which overlay was missing" "$OUT" "without-overlay (alpha on sonnet), without overlays/absent.md"
 export FAKE_REPLY="alpha beta"
 
 # 8. A skill missing from the --skills tree: FAIL naming it; the fake is not called for it.
