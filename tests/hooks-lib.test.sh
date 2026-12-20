@@ -50,6 +50,36 @@ assert_eq "an unknown session id matches any session" "$(wave_roots "$WT" s2)" "
 : > "$WT/.hordev/dispatch/.active"
 assert_empty "a marker naming no session is not a wave" "$(wave_roots "$WT" s1)"
 
+# --- Projects whose worktrees are kept anywhere
+# Real repositories, because what is under test is the files git writes.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+G=$(real_path "$(scratch)"); R=$G/repo; OUT=$G/elsewhere/wt
+git init -q "$R"
+git -C "$R" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m init
+mkdir -p "$G/elsewhere" "$R/apps/web"
+git -C "$R" worktree add -q --detach "$OUT"
+git -C "$R" worktree add -q --detach "$R/.claude/worktrees/in"
+mkdir -p "$OUT/src" "$OUT/.hordev/dispatch"
+assert_eq "project_root of a worktree kept elsewhere is the main checkout" "$(project_root "$OUT/src")" "$R"
+assert_eq "project_root of a worktree in the usual place" "$(project_root "$R/.claude/worktrees/in")" "$R"
+assert_eq "project_root of a package in the main checkout" "$(project_root "$R/apps/web")" "$R"
+assert_eq "project_root with no .git falls back to the path" "$(project_root "$WT/src")" "$P"
+assert_eq "project_root of a plain directory is itself" "$(project_root "$G/elsewhere")" "$G/elsewhere"
+assert_eq "project_worktrees lists what git lists" "$(project_worktrees "$R" | sort)" \
+  "$(git -C "$R" worktree list --porcelain | sed -n 's/^worktree //p' | grep -vxF "$R" | sort)"
+printf 'session s1\nprompt a.md\n' > "$OUT/$WAVE_MARKER"
+assert_eq "a wave in it is found from the main checkout" "$(wave_roots "$R" s1)" "$OUT"
+assert_eq "and from another worktree of the project" "$(wave_roots "$R/.claude/worktrees/in" s1)" "$OUT"
+assert_eq "and listed once from inside it" "$(wave_roots "$OUT/src" s1)" "$OUT"
+assert_empty "but not for another session" "$(wave_roots "$R" s2)"
+# git can also write these paths relative to the directory that holds them.
+printf '../../../../elsewhere/wt/.git\n' > "$R/.git/worktrees/wt/gitdir"
+printf 'gitdir: ../../repo/.git/worktrees/wt\n' > "$OUT/.git"
+assert_eq "relative gitdir: the wave is still found" "$(wave_roots "$R" s1)" "$OUT"
+assert_eq "relative gitdir: the main checkout is still named" "$(project_root "$OUT")" "$R"
+rm -rf "$OUT"
+assert_empty "a registered worktree whose directory is gone has no wave" "$(wave_roots "$R" s1)"
+
 # --- The OUTPUT grammar
 PROMPT="$W/prompt.md"
 parse() { printf '%s\n' "$@" > "$PROMPT"; dispatch_surfaces "$W" "$PROMPT"; }

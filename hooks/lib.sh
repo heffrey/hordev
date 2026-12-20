@@ -80,6 +80,40 @@ real_path() {
   printf '%s\n' "${p:-/}"
 }
 
+# project_root <directory>: the main checkout <directory> belongs to. A linked
+# worktree's .git is a file that names it, so this works wherever the worktree
+# is kept and runs no git. With no .git above it, the path before
+# /.claude/worktrees/, else <directory> itself.
+project_root() {
+  local d=${1%/} line
+  while [ -n "$d" ]; do
+    if [ -d "$d/.git" ]; then printf '%s\n' "$d"; return; fi
+    if [ -f "$d/.git" ]; then
+      IFS= read -r line < "$d/.git"
+      line=${line#gitdir: }
+      case "$line" in
+        */.git/worktrees/*) real_path "${line%/.git/worktrees/*}" "$d" ;;
+        *) printf '%s\n' "$d" ;;
+      esac
+      return
+    fi
+    case "$d" in */*) d=${d%/*} ;; *) break ;; esac
+  done
+  printf '%s\n' "${1%%/.claude/worktrees/*}"
+}
+
+# project_worktrees <main checkout>: every linked worktree git has registered
+# there, one per line, read from .git. One whose directory is gone is listed too.
+project_worktrees() {
+  local g w
+  for g in "$1"/.git/worktrees/*/gitdir; do
+    [ -r "$g" ] || continue
+    IFS= read -r w < "$g" || [ -n "$w" ] || continue
+    case "$w" in /*) ;; *) w="${g%/gitdir}/$w" ;; esac
+    printf '%s\n' "${w%/.git}"
+  done
+}
+
 # --- The wave marker --------------------------------------------------------
 #
 # <worktree>/.hordev/dispatch/.active exists while a wave is out:
@@ -120,7 +154,8 @@ wave_root() {
 }
 
 # wave_roots <absolute cwd> <session>: every worktree this session has a wave
-# out in, whether the session sits inside it or in the main checkout above it.
+# out in, whether the session sits inside it, in the main checkout, or in
+# another worktree of the same project.
 wave_roots() {
   local d w
   {
@@ -132,6 +167,10 @@ wave_roots() {
         if wave_is_open "$w" "$2"; then printf '%s\n' "$w"; fi
       done
       case "$d" in */*) d=${d%/*} ;; *) break ;; esac
+    done
+    d=$(project_root "$1")
+    project_worktrees "$d" | while IFS= read -r w; do
+      if wave_is_open "$w" "$2"; then real_path "$w"; fi
     done
   } | sort -u
 }
