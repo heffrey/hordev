@@ -23,7 +23,14 @@ Enumerate all five write-surface kinds before cutting:
    - **Forced-edit surfaces (3a):** registries (authz maps, route manifests, nav
      lists, barrels), route/page-enumerating tests, or any file naming a string,
      route, or flag the spec changes. Grep for them before cutting; assign each
-     to Wave 0, a single task, or `NEEDS FROM ORCHESTRATOR`.
+     to Wave 0, a single task, or `NEEDS FROM ORCHESTRATOR`. A forced-edit file
+     owned by one task is named in the prompt of every task that affects it, so
+     none touches it by surprise.
+   - **Key the grep on the files a task owns.** Beyond strings, routes and
+     flags, grep for every test that imports a file the task will write, reads
+     its source text, or asserts the exact shape of what it returns. Add each
+     hit to that task's verify command, so the agent runs the file's other
+     guards.
 4. **Live external state.** Databases, dev servers, ports, cloud projects. Two
    tasks running migrations or restarting a server collide with zero shared files.
 5. **Your own hands.** If you will edit a file during a wave, you own it and no
@@ -38,6 +45,13 @@ Two tasks can run in parallel iff ALL hold:
 - **No shared write surface** across all five kinds above.
 - **No ordering dependency** (Task B does not need Task A's output/side effects).
 - **Complete inlined input** (agents see no history, no siblings, no live edits).
+- **No unowned obligation.** Tasks sharing no file can still depend on each
+  other. For each locked interface name who calls it and who wires it to the
+  entry point. A task describing another's behavior (copy, docs) runs after it.
+  Every feature task names its production entry point; if it does not own that
+  file, a later task owns the join. For each pair ask: if both finish
+  perfectly, what is left that neither was asked to do? If no task owns the
+  join, say so and add a later task that does.
 
 ## What Stays With You (Wave 0)
 
@@ -47,6 +61,10 @@ user-approved):
 - Interface contracts (signatures, API paths, event shapes).
 - Shared config (env vars, feature flags) and sibling config excludes (Surface 2).
 - Anything you intend to edit yourself (Surface 5).
+- **Values drawn from one shared pool are assigned, not picked.** Migration
+  numbers, ports, table and index names, fixture IDs, ledger IDs: assign each
+  in the dispatch prompt or name it so it cannot collide, including values you
+  will draw yourself during reconcile.
 - **Canonical artifact paths and exact formats** (specs, TDDs, assumptions,
   run log) — inline them in every prompt that reads or writes them.
 
@@ -94,8 +112,11 @@ a silently incomplete build.
 | 3 | Timezone list | haiku | `src/utils/timezones.ts` |
 | 4 | Theme provider | haiku | `src/context/ThemeContext.tsx` |
 | 5 | Admin app | haiku | `admin/**` (new toolchain root → covered by Task 0) |
+| 6 | Register route | haiku | `src/app.ts` (wave 2) |
 
-Tasks 1–5 run in one parallel wave; Task 2 imports 3 and 4 without modifying them.
+Tasks 1–5 run in one parallel wave; Task 2 imports 3 and 4 without modifying
+them. Task 6 runs after, because it wires Task 1's route into the app and no
+task in wave 1 was asked to.
 
 ## Handoff to `dispatching-hordes`
 
