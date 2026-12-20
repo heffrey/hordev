@@ -15,6 +15,7 @@ decomposing-for-hordes | No unowned obligation.
 decomposing-for-hordes | Values drawn from one shared pool are assigned, not picked.
 decomposing-for-hordes | Key the grep on the files a task owns.
 decomposing-for-hordes | in the prompt of every task that affects it
+decomposing-for-hordes | Tightly coupled work is one task.
 dispatching-hordes | check-dispatch.sh open
 dispatching-hordes | Never route around a file you do not own.
 dispatching-hordes | A failing test you did not write is a question.
@@ -28,6 +29,7 @@ dispatching-hordes | Five to twenty agents in one wave is normal.
 dispatching-hordes | Carry into reconciliation:
 dispatching-hordes/overlays/machine-limits.md | Read that entry before undoing anything that looks like an unfinished job.
 horde-qa | Run each check where the code runs.
+horde-qa | Look first where a worker returned fast or said little
 horde-qa | Every new module is reachable from the entry point.
 horde-qa | Trace every instruction back to code.
 horde-qa | Diff against the default branch as fetched now.
@@ -61,6 +63,7 @@ rapid-spec | Grep for everything that consumes a placeholder before replacing it
 rapid-spec | The budget counts the spec's own prose.
 rapid-spec | Status is one of open, confirmed, falsified.
 rapid-spec | changes something the request never mentions
+rapid-spec | an addition the request cannot be built without
 reconciling-horde-output | Ownership shim
 reconciling-horde-output | A test that fails against new code is evidence about the code.
 reconciling-horde-output | Lint every changed file at each wave.
@@ -69,6 +72,8 @@ using-hordev | Name every shared concept before dispatching slices.
 using-hordev | If a test could catch the mistake, it is haiku work.
 using-hordev | Skip a stage only when it is genuinely empty, never to save time.
 using-hordev | That is a superpowers job. Say so.
+writing-hordev-skills | Add a rule rather than rewriting a section.
+writing-hordev-skills | A discipline skill gets pressure
 writing-tdds | Every Protocol has a production implementation or a stated deferral.
 writing-tdds | A fake fails the way the real client fails.
 writing-tdds | A dedupe test counts the work.

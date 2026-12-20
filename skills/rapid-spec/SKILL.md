@@ -52,7 +52,8 @@ default in the same breath and keep building against it.
    - **Reading:** Confirm that building the spec delivers what the verbatim
      request asks for (neither near-empty nor padded with unrequested extras).
      A build that changes something the request never mentions is a misread
-     too, like a near-empty one. Reread the request and cut the extra.
+     too, like a near-empty one. Reread the request and cut the extra. Keep only
+     an addition the request cannot be built without, with a ledger entry.
 
 ## Process
 

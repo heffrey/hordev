@@ -40,7 +40,8 @@ Status: open
 ## Never Cite an Assumption You Have Not Written
 
 Write the entry in `.hordev/assumptions.md` **before** referencing its ID in any
-spec, TDD, or dispatch prompt. Before dispatching any wave, run:
+spec, TDD, or dispatch prompt. Before dispatching any wave, run `check-ids.sh`
+from this skill's directory:
 
 ```bash
 check-ids.sh .hordev      # fails on any cited ID lacking a "## <ID>:" heading

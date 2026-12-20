@@ -77,6 +77,9 @@ migrations, contract files, shared UI components, allowlists, or registry edits.
 - **Split it** into two files, one owner each.
 - **Sequence just those two** into successive waves; keep everything else parallel.
 - **Keep it** in Wave 0; no agent touches it.
+- **Tightly coupled work is one task.** Pieces that need live back-and-forth to
+  agree do not survive a cut: agents cannot talk mid-wave. Give the whole to one
+  agent and run the rest of the horde beside it.
 
 ## Task Sizing & Waves
 

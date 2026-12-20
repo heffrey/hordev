@@ -58,6 +58,9 @@ exit code is nonzero, most tests are stubs, or the core path is broken: report
 `FAIL` with what you have. Otherwise finish the list so one pass finds
 everything.
 
+**Look first where a worker returned fast or said little**, then at the seams
+between modules and at anything the TDD called an assumption.
+
 **Run each check where the code runs.** Open the CI config and mirror its setup
 steps, env vars, runtime and tool versions, and run the full build, not
 typecheck plus tests. For OS behavior use the target OS. An automated browser

@@ -58,6 +58,10 @@ Example good: "Build the design directly (revise if feedback arrives)."
 
 When a skill fails in production (seen via `improving-hordev`), pick the right target first: universal rule (`SKILL.md`), stack playbook (`overlays/<stack>.md`), or deterministic hook (`hooks/`). Make the smallest change that prevents repetition without pushing `SKILL.md` past 200 lines or 1,600 words.
 
+Add a rule rather than rewriting a section. One rewrite for length dropped two
+dozen working rules, and only a rule-by-rule comparison with the old text found
+them.
+
 **Red flags:**
 - Appending stack-specific anecdotes directly into universal `SKILL.md` files
 - Adding multiple new rules at once
@@ -122,6 +126,10 @@ first if the moment genuinely has no cry.
   that changes one updates that file in the same commit.
 - A `SKILL.md` is at most 200 lines and 1,600 words.
 
+Write the scenario for where the skill is weakest. A technique skill gets a
+situation its text does not describe. A discipline skill gets pressure: a
+deadline, or hours already sunk into the wrong path.
+
 ## Public Repository
 
 hordev is open source. Skills are read by strangers. No machine-specific paths
@@ -133,6 +141,10 @@ local setup. Use paths relative to the project root, or abstract examples.
 Hard cap: **<= 200 lines and 1,600 words per `SKILL.md`**, enforced by `tests/skills-eval.test.sh`.
 Concrete decision rules belong in `SKILL.md`; stack playbooks live in
 `overlays/`. Remove anything that does not change how a model behaves.
+
+`using-hordev` has a tighter cap. The `SessionStart` hook sends all of it, and
+Claude Code cuts a hook's text at 10,000 characters, which would leave the model
+the first 2,000 (`tests/session-start.test.sh`).
 
 ## Red Flags — STOP Before Writing
 

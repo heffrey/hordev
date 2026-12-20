@@ -103,6 +103,13 @@ done
 ( unset CLAUDE_PLUGIN_ROOT; /bin/bash "$HOOK" < /dev/null > "$D/unset" 2>/dev/null )
 cmp -s "$D/unset" "$D/stdout" && pass "no CLAUDE_PLUGIN_ROOT: finds the skill beside the script" || fail "no CLAUDE_PLUGIN_ROOT: finds the skill beside the script"
 
+# Claude Code caps a hook's context at 10,000 characters. Past that the model gets
+# the first 2,000 and a file path, which is how every 0.8.5 session began. Bytes are
+# counted: never fewer than characters, and the same in every locale.
+size=$(decode_context "$(CLAUDE_PLUGIN_ROOT="$REPO" /bin/bash "$HOOK" < /dev/null)" "$D/decoded" && wc -c < "$D/decoded" | tr -d ' ')
+[ "${size:-0}" -gt 2000 ] && [ "$size" -le 10000 ] && pass "real skill: fits a hook's 10,000 characters" \
+  || fail "real skill: fits a hook's 10,000 characters" "${size:-none} bytes"
+
 # Unit 5: time. Real skill under 1 s; the same text x10 under 3 s (today's loop is quadratic: minutes).
 within_any 1 "$REPO" && pass "real skill: finishes within 1 s" || fail "real skill: finishes within 1 s"
 mkdir -p "$D/big/skills/using-hordev"

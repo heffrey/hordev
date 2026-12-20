@@ -67,8 +67,9 @@ other failures costing more than 5 minutes: wrong output form, write collisions,
 escaped QA defects, falsified assumptions, recurring seam bugs. Skip typos and
 risks the spec accepts.
 
-Validate after every append. Run `validate-run-log.sh` on the log and fix what
-it prints before the next stage. The Stop hook is too late: by then the
+Validate after every append. Run `validate-run-log.sh` (in this skill's
+directory, beside `tally-classes.sh`) on the log and fix what it prints before
+the next stage. The Stop hook is too late: by then the
 entries are written and the run is over.
 
 ## Amendment bar: REPEAT, not once
