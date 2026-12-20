@@ -1,0 +1,131 @@
+# Bash commands the guard lets a subagent run while a wave is open.
+# <command, with ⏎ for a newline> TAB <why>
+git status	read-only
+git diff HEAD	read-only
+git log --oneline -5	read-only
+git show --stat HEAD	read-only
+git fetch origin	fetch is allowed (HV-005)
+git fetch --all --prune	fetch with flags
+timeout 60 git fetch origin	fetch behind a wrapper
+git stash list	stash `list`
+git stash show -p stash@{0}	stash `show`
+git worktree list --porcelain	worktree `list`
+git branch	branch, no arguments
+git branch -a	listed first argument
+git branch -vv	listed first argument
+git branch --show-current	listed first argument
+git branch --list 'feat/*'	listed first argument
+git branch --contains HEAD	listed first argument
+git branch --merged main	listed first argument
+git branch --sort=-committerdate	`--sort…` prefix
+git branch --format='%(refname)'	`--format…` prefix
+git tag	tag, no arguments
+git tag -l 'v1.*'	listed first argument
+git tag -n5	`-n…` prefix
+git tag --points-at HEAD	listed first argument
+git tag --sort=-v:refname	`--sort…` prefix
+git remote	remote, no arguments
+git remote -v	`-v`
+git remote show origin	`show`
+git remote get-url origin	`get-url`
+git config user.name	exactly one argument
+git config --get user.name	`--get…`
+git config --global --get user.name	`--get…` after another option
+git config --list	`--list`
+git config -l	`-l`
+git config get user.name	first argument `get`
+git config list	first argument `list`
+git config --get-regexp '^remote'	`--get…`
+git submodule	submodule, no arguments
+git submodule status	`status`
+git submodule summary	`summary`
+git apply --check fix.diff	`--check`
+git apply --stat fix.diff	`--stat`
+git apply --numstat fix.diff	`--numstat`
+git apply --summary fix.diff	`--summary`
+git clean -n -d	`-n` word
+git clean --dry-run	`--dry-run` word; `clean` is always denied otherwise
+git reflog	reflog, no arguments
+git reflog show HEAD	all but `expire` and `delete`
+git notes	notes, no arguments
+git notes list	`list`
+git notes show HEAD	`show`
+git bisect log	`log`
+git rev-parse --show-toplevel	not named in §5
+git ls-files -z	not named in §5
+git blame src/a.ts	not named in §5
+git grep commit	the pattern is `commit`; the subcommand is `grep`
+git merge-base HEAD main	not `merge`
+git cherry -v	not `cherry-pick`
+git help commit	the subcommand is `help`
+git frobnicate	unknown subcommands are allowed
+git	no subcommand
+git --version	no subcommand
+git --no-pager diff	global option, read-only
+git -C /tmp/repo status	`-C <dir>`, read-only
+git -c core.pager=cat log -1	`-c <k=v>`, read-only
+git --git-dir=/x/.git log -1	joined `--opt=value`, read-only
+git --work-tree /x status	separate value, read-only
+git -C "/tmp/my repo" log	quoted `-C` path with a space
+git -C "/tmp/a push b" status	the quoted path holds the word `push`
+git -c "core.pager=less -F" log	quoted `-c` value with a space
+echo "never run git commit here"	quoted text
+echo 'git stash'	single-quoted text
+echo "docs: explain git commit and git stash"	quoted text, two git names
+echo git commit -m x	`git` is an argument of `echo`, not a command
+grep 'git stash' README.md	a grep pattern
+grep -rn "git commit" docs/	a grep pattern
+grep -E 'git (add|commit)' notes.txt	a grep pattern
+# git commit -m x	a comment
+ls # git push	a trailing comment
+cat <<'EOF'⏎git commit -m x⏎git push⏎EOF	heredoc body
+cat > notes.md <<EOF⏎git stash⏎EOF	heredoc body
+cat <<EOF⏎git add .⏎EOF⏎echo done	heredoc body, then a harmless command
+git log --grep=commit	`commit` is an option value
+git log --grep="git commit"	quoted option value
+git log --oneline --grep="fix: git stash handling"	searching commit messages that name git
+git log -S"git push" --oneline	quoted text glued to an option
+git diff stash@{0}	`stash@{0}` is a revision
+git show HEAD@{1}	a revision
+git log -- stash	`stash` is a path
+git diff -- commit	`commit` is a path
+git status -- reset	`reset` is a path
+cat docs/git/add.md	a path
+ls docs/git/commit/	a path
+npm run git:commit	not git
+which git	not a wrapper
+command -v git	`command` with `-v`; no subcommand
+man git-commit	not git
+echo "$(git status)"	read-only inside `$(…)`
+echo "$(git log -1)"	read-only inside `$(…)`
+echo $(git status)	read-only inside `$(…)`
+echo '$(git stash)'	single quotes: not a substitution
+echo '`git commit`'	single quotes: not a substitution
+echo "\$(git stash)"	escaped `$`: not a substitution
+echo "git stash $(date)"	the substitution is `date`
+bash -c "git status"	read-only inside `bash -c`
+sh -c 'git log --oneline'	read-only inside `sh -c`
+bash -c "echo git commit"	`git` is an argument inside the string
+eval "echo git commit"	`git` is an argument inside the string
+bash scripts/release.sh	no `-c`; a script is a known gap (HV-003)
+sudo git status	read-only behind a wrapper
+env FOO=1 git log	read-only behind a wrapper
+nice -n 5 git diff	read-only behind a wrapper
+time git status	read-only behind a wrapper
+ls | xargs -n 1 git status	read-only behind `xargs`
+sudo rm -rf build	not git
+timeout 60 npm test	not git
+npm test 2>&1 | grep -n "git commit"	`2>&1` and a grep pattern
+npm test >/dev/null 2>&1 && echo ok	`>&` is not a separator
+git log --oneline > git-commit.txt	a redirection target
+git status && git log -1	both read-only
+git log --format=%s | grep -c commit	`commit` is a grep argument
+printf 'a\n' | git hash-object --stdin	read-only
+if git diff --quiet; then echo clean; fi	read-only after `if`
+npm test && \⏎  git status	read-only after a joined line
+echo $'git commit\'s log'	quoted text in $'…'
+grep x <<< "git commit"	a here-string is text
+git clean -nd	-n inside a group of short options
+echo "unterminated	an unclosed quote: nothing to find, and the reader ends
+echo $(git status	an unclosed substitution: read-only, and the reader ends
+echo $((1+2))	arithmetic
