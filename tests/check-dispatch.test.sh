@@ -6,9 +6,12 @@ GATE="$REPO/skills/dispatching-hordes/check-dispatch.sh"
 assert_eq() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "expected: $3 | got: $2"; fi; }
 
 # The test's own shell may have a session id; every run states it.
-run()       { OUT=$(env -u CLAUDE_CODE_SESSION_ID bash "$GATE" "$@" 2>/dev/null); ST=$?; }
+run()       { OUT=$(env -u CLAUDE_CODE_SESSION_ID bash "$GATE" "$@" 2>/dev/null); ST=$?; split; }
 run_err()   { ERR=$(env -u CLAUDE_CODE_SESSION_ID bash "$GATE" "$@" 2>&1 >/dev/null); ST=$?; }
-run_as()    { local s=$1; shift; OUT=$(CLAUDE_CODE_SESSION_ID=$s bash "$GATE" "$@" 2>/dev/null); ST=$?; }
+run_as()    { local s=$1; shift; OUT=$(CLAUDE_CODE_SESSION_ID=$s bash "$GATE" "$@" 2>/dev/null); ST=$?; split; }
+# A clean run prints one line, then what each prompt may write. The units below are
+# about the line, in OUT; W25 is about the list, in LIST.
+split()     { LIST=""; case "$OUT" in 'wave '*$'\n'*) LIST=${OUT#*$'\n'}; OUT=${OUT%%$'\n'*} ;; esac; }
 
 mk_wave() {   # fresh worktree W with a ledger and two clean prompts
   W=$(real_path "$(scratch)"); D=$W/.hordev/dispatch
@@ -136,7 +139,8 @@ run check "$W" d.md
 assert_eq "W9 no OUTPUT block: stdout" "$OUT" "d.md:0: no OUTPUT block"
 assert_eq "W9 no OUTPUT block: status 1" "$ST" 1
 run check "$W" d2.md
-assert_eq "W9 empty OUTPUT block: stdout" "$OUT" "d2.md:0: OUTPUT block lists no paths"
+assert_eq "W9 empty OUTPUT block: stdout" "$OUT" \
+  "d2.md:0: OUTPUT block lists no paths; give each its own - bullet, or leave a task that writes nothing out of the wave"
 assert_eq "W9 empty OUTPUT block: status 1" "$ST" 1
 
 # --- W10: class 2, two prompts own one path
@@ -187,6 +191,8 @@ w12 "W12 note in parentheses after the path" "WORKTREE: $W (work at this absolut
 w12 "W12 note after an em dash" "WORKTREE: $W — the shared worktree" "wave ok: 1 prompts, 1 surfaces" 0
 w12 "W12 trailing slash" "WORKTREE: $W/" "wave ok: 1 prompts, 1 surfaces" 0
 w12 "W12 symlink to the worktree" "WORKTREE: $ALIAS" "wave ok: 1 prompts, 1 surfaces" 0
+w12 "W12 path in backticks" "WORKTREE: \`$W\`" "wave ok: 1 prompts, 1 surfaces" 0
+w12 "W12 path in backticks, with a note" "WORKTREE: \`$W\` (absolute)" "wave ok: 1 prompts, 1 surfaces" 0
 
 # --- W13: class 4, an ID the ledger does not define
 mk_wave
@@ -293,7 +299,7 @@ usage_row "W19 worktree does not exist" "no such worktree" check "$W/nope" a.md
 # --- W20: a symlinked skill directory still finds its siblings
 mk_wave
 T=$(scratch); mkdir "$T/x"; ln -s "$REPO/skills/dispatching-hordes" "$T/x/dh"
-OUT=$(CLAUDE_CODE_SESSION_ID=s1 bash "$T/x/dh/check-dispatch.sh" open "$W" a.md b.md 2>/dev/null); ST=$?
+OUT=$(CLAUDE_CODE_SESSION_ID=s1 bash "$T/x/dh/check-dispatch.sh" open "$W" a.md b.md 2>/dev/null); ST=$?; split
 assert_eq "W20 symlinked install: stdout" "$OUT" "wave open: 2 prompts, 4 surfaces"
 assert_eq "W20 symlinked install: status 0" "$ST" 0
 assert_present "W20 symlinked install: marker written" "$D/.active"
@@ -348,5 +354,22 @@ run_err check "$W" t.md
 assert_contains "W24 a ticket ID: stderr names the variable that skips it" "$ERR" 'HORDEV_ID_IGNORE="PROJ"'
 OUT=$(env -u CLAUDE_CODE_SESSION_ID HORDEV_ID_IGNORE=PROJ bash "$GATE" check "$W" t.md 2>/dev/null); ST=$?
 assert_eq "W24 and with it set the wave passes" "$ST" 0
+
+# --- W25: the gate prints what it read. Two prompts once owned one file and the wave
+# opened, because a bullet under a label inside the block was not read as a surface.
+mk_wave
+{ printf 'WORKTREE: %s\n\nOUTPUT:\n- src/widget.ts\n- admin/**\n\n**Tests**\n- test/widget.test.ts\n- admin/x.ts\n' "$W"
+  printf '\nREAD FIRST\n- docs/a.md — the brief\n- test/widget.test.ts again\n'; } > "$D/w.md"
+run_as s1 open "$W" w.md b.md
+assert_eq "W25 open: first line" "$OUT" "wave open: 2 prompts, 4 surfaces"
+assert_eq "W25 open: what each prompt may write, and what it names but may not" "$LIST" \
+"  w.md may write src/widget.ts, admin/**
+    not test/widget.test.ts (line 8), docs/a.md (line 12): named outside OUTPUT
+  b.md may write src/b.ts, test/b.test.ts"
+run check "$W" w.md b.md
+assert_contains "W25 check prints the same" "$LIST" "not test/widget.test.ts (line 8)"
+mk_wave
+run check "$W" a.md b.md
+assert_not_contains "W25 nothing named elsewhere: no such line" "$LIST" "named outside OUTPUT"
 
 finish

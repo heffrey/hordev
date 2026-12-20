@@ -26,9 +26,10 @@ json_escape() {
 
 # json_field <key> [<after>]: reads a payload on stdin, prints the first string
 # value of "key", unescaped. With <after>, looks only past that key, which is
-# how tool_input's file_path is told from a top-level field.
+# how tool_input's file_path is told from a top-level field. In the C locale, since
+# macOS awk otherwise stops at a byte that is not UTF-8 and reads nothing.
 json_field() {
-  awk -v key="$1" -v after="${2:-}" '
+  LC_ALL=C awk -v key="$1" -v after="${2:-}" '
     { buf = (NR == 1 ? $0 : buf "\n" $0) }
     END {
       if (after != "") {
@@ -60,7 +61,7 @@ json_field() {
 real_path() {
   local p=$1 d rest=""
   case "$p" in /*) ;; *) p="${2:-$PWD}/$p" ;; esac
-  p=$(awk -v p="$p" 'BEGIN {
+  p=$(LC_ALL=C awk -v p="$p" 'BEGIN {
     n = split(p, part, "/")
     for (i = 1; i <= n; i++) {
       if (part[i] == "" || part[i] == ".") continue
@@ -204,7 +205,11 @@ wave_surfaces() {
 # ends it: a line that starts with #, **, --- or two capitals. Any other line ends
 # it too, and then a bullet that gives a path before the next heading is an error,
 # because it may be a surface that slipped out of the block. Past such a line, one
-# that ends in a colon counts as a heading.
+# that ends in a colon counts as a heading. A path in a bullet under a later heading
+# is not a surface; it is reported as "other", and the gate prints it.
+#
+# 1.x reads every prompt that 1.0 accepts the same way, so a form that could not
+# mean what it says (a quoted path, {a,b}, a nested bullet) is refused, not guessed.
 #
 # The gate and the hooks read prompts through this one parser, so a prompt the
 # gate accepts is one the hooks read the same way. Two real runs' prompts listed
@@ -212,8 +217,9 @@ wave_surfaces() {
 # worktrees; a guard guessing at those denied agents the files they owned.
 
 # dispatch_surfaces <worktree> <prompt.md>: one line per finding, tab-separated.
-#   path  <pattern relative to the worktree>  <line>
-#   bad   <line, or 0 for the whole prompt>   <reason>
+#   path   <pattern relative to the worktree>  <line>
+#   bad    <line, or 0 for the whole prompt>   <reason>
+#   other  <path named after the block>        <line>
 dispatch_surfaces() {
   awk -v wt="${1%/}" -v real="$(real_path "$1")" '
     function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
@@ -238,6 +244,25 @@ dispatch_surfaces() {
       return has_path(w) || (w !~ /[[:space:]]/ && (rest == "" || is_note(rest)))
     }
 
+    # other_path: the file or folder that a bullet outside the block starts with, or
+    # nothing. Words such as and/or, 12/12 and a command in backticks are not paths.
+    function other_path(t,    w, ext) {
+      ext = "[.][A-Za-z][A-Za-z0-9]+$"
+      w = t
+      if (sub(/^`/, "", w)) {
+        sub(/`.*/, "", w)
+        if (w ~ /[[:space:]]/ ? (w !~ /^[^[:space:]]*\// || w !~ ext || w ~ / -/) : (w !~ /\// && w !~ ext)) return ""
+      } else {
+        sub(/[[:space:],].*/, "", w)
+        sub(/[:;.]+$/, "", w)
+        if (w !~ ext && w !~ /[^\/]\/$/) return ""
+      }
+      sub(/^(\.\/)+/, "", w)
+      if (index(w, wt "/") == 1) w = substr(w, length(wt) + 2)
+      else if (index(w, real "/") == 1) w = substr(w, length(real) + 2)
+      return w
+    }
+
     function parse(t,    rest, p, i) {
       if (substr(t, 1, 1) == "`") {
         p = substr(t, 2)
@@ -260,6 +285,14 @@ dispatch_surfaces() {
           return
         }
       }
+      if (p ~ /^([Nn]one|NONE|[Nn]othing|[Nn]\/[Aa])$/) {
+        bad(NR, "a task that writes nothing stays out of the wave; leave its prompt out: " t)
+        return
+      }
+      if (p ~ /["<>|;]|^\047|^~|^[$][{A-Z]|[{][^}]*,|[^.][.:]$/) {
+        bad(NR, "not a path as it is on disk; write each one out, without quotes or punctuation: " t)
+        return
+      }
       sub(/^(\.\/)+/, "", p)
       if (substr(p, 1, 1) == "/") {
         if (wt != "" && index(p, wt "/") == 1) p = substr(p, length(wt) + 2)
@@ -277,34 +310,48 @@ dispatch_surfaces() {
       blocks++
       if (blocks == 2) bad(NR, "second OUTPUT block; a prompt has one write surface")
       state = 1
+      t = $0
+      sub(/^OUTPUT[[:space:]]*(:|—|--)?[[:space:]]*/, "", t)
+      w = t; sub(/[[:space:],].*/, "", w)
+      if (w !~ /^\(/ && has_path(w)) bad(NR, "a path needs a - bullet of its own: " trim($0))
       next
     }
-    !state || /^[[:space:]]*$/ { next }
-    # state: 1 before the first bullet, 2 after it, 3 once a sentence has ended the block.
+    !blocks || /^[[:space:]]*$/ { next }
+    # state: 1 before the first bullet, 2 after it, 3 once a sentence has ended the
+    # block, 0 under a later heading.
     /^[[:space:]]*[-*][[:space:]]+/ {
       t = $0
+      match(t, /[-*]/); depth = RSTART
       sub(/^[[:space:]]*[-*][[:space:]]+/, "", t)
       t = trim(t)
-      if (state == 3) {
-        if (gives_path(t) && !late++)
-          bad(NR, "bullet after the OUTPUT block; put it with the others, or start its section with a heading: " t)
+      if (state == 0) {
+        if ((w = other_path(t)) != "") printf "other\t%s\t%d\n", w, NR
         next
       }
+      if (state == 3) {
+        if (gives_path(t) && !late++)
+          bad(NR, "bullet after the OUTPUT block, which ended at " ended ". A file this agent may write goes in the list directly under OUTPUT, any other under a heading: " t)
+        next
+      }
+      if (state == 1) level = depth
       state = 2
-      parse(t)
+      if (depth > level) bad(NR, "a bullet under a bullet; write each path in full, at one level: " t)
+      else parse(t)
       next
     }
+    !state { next }
     /^(#|[*][*]|---|[A-Z][A-Z])/ || (state == 3 && /:[[:space:]]*$/) { state = 0; next }
     state < 3 && bare_path(trim($0)) && !(noted && /^[[:space:]]/) {
       bad(NR, "a path needs a - bullet of its own: " trim($0))
       next
     }
     /^[[:space:]]/ { next }
-    { state = 3 }
+    { if (state != 3) ended = "line " NR " (" trim($0) ")"; state = 3 }
 
     END {
       if (!blocks) bad(0, "no OUTPUT block")
-      else if (!bullets && !problems) bad(0, "OUTPUT block lists no paths")
+      else if (!bullets && !problems)
+        bad(0, "OUTPUT block lists no paths; give each its own - bullet, or leave a task that writes nothing out of the wave")
     }
   ' "$2"
 }

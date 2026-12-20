@@ -15,6 +15,13 @@ assert_eq "a field after tool_input, unescaped, not the copy quoted inside conte
 assert_empty "a missing field prints nothing" "$(printf '%s' "$payload" | json_field agent_id)"
 assert_eq "newlines, tabs and quotes come back" \
   "$(printf '%s' '{"command":"echo \"a\"\n\tb"}' | json_field command)" "$(printf 'echo "a"\n\tb')"
+# In a UTF-8 locale macOS awk stops at a byte that is not UTF-8, and a guard that
+# reads nothing allows everything.
+bytes=$(printf '{"command":"git commit -m caf\351 \377","cwd":"/a\351/b"}')
+assert_eq "a payload with bytes that are not UTF-8 is still read" \
+  "$(printf '%s' "$bytes" | LC_ALL=en_US.UTF-8 json_field command 2>&1 | LC_ALL=C cut -c1-13)" "git commit -m"
+assert_eq "and a path with them still resolves" \
+  "$(LC_ALL=en_US.UTF-8 real_path "$(printf '/nope\351/../x')" 2>&1)" "/x"
 msg=$(printf 'say "hi"\\\n\tend')
 assert_eq "json_escape round-trips through json_field" \
   "$(printf '{"m":"%s"}' "$(json_escape "$msg")" | json_field m)" "$msg"
@@ -102,11 +109,23 @@ assert_eq "blank lines and a wrapped note stay inside the block" \
   "path${TAB}src/a.ts${TAB}2
 path${TAB}src/b.ts${TAB}5"
 for h in '## Read first' 'READ FIRST' 'VERIFY — paste the output:' '**Read first**' '---'; do
-  assert_eq "a heading ends the block, and paths under it are not surfaces: $h" \
-    "$(parse 'OUTPUT:' '- src/a.ts' "$h" '- docs/a.md')" "path${TAB}src/a.ts${TAB}2"
+  assert_eq "a heading ends the block, and a path under it is not a surface but is named: $h" \
+    "$(parse 'OUTPUT:' '- src/a.ts' "$h" '- docs/a.md')" "path${TAB}src/a.ts${TAB}2
+other${TAB}docs/a.md${TAB}4"
 done
 assert_eq "so does a line ending in a colon, once a sentence has closed the block" \
-  "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' 'Read first:' '- docs/a.md')" "path${TAB}src/a.ts${TAB}2"
+  "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' 'Read first:' '- docs/a.md')" "path${TAB}src/a.ts${TAB}2
+other${TAB}docs/a.md${TAB}6"
+assert_eq "what is named outside the block: files and folders, not words, counts or commands" \
+  "$(parse 'INPUT:' '- docs/before.md' 'OUTPUT:' '- src/a.ts' '' 'ACCEPTANCE' '- docs/img/help.png: the help text' \
+     "- $W/src/b.ts" '- `src/my file.ts` — read it' '- src/ingest/ stays as it is' '- 12/12 passing' '- approves' \
+     '- `npm test` must pass' '- and/or' '- docs/img/help.png again')" \
+  "path${TAB}src/a.ts${TAB}4
+other${TAB}docs/img/help.png${TAB}7
+other${TAB}src/b.ts${TAB}8
+other${TAB}src/my file.ts${TAB}9
+other${TAB}src/ingest/${TAB}10
+other${TAB}docs/img/help.png${TAB}15"
 
 assert_eq "sentences in a list after the block are not surfaces" \
   "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' '- run the tests' '- `npm test` must pass' '- Read docs/a.md first')" \
@@ -137,12 +156,37 @@ bad "another kind of bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:'
 bad "a numbered item with words after it" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '2. src/b.ts and its types'
 bad "a path with no bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' 'src/b.ts'
 bad "two OUTPUT blocks" "second OUTPUT block" 'OUTPUT:' '- a.ts' '' 'OUTPUT:' '- b.ts'
+bad "a path on the OUTPUT line" "bad${TAB}1${TAB}a path needs a - bullet" 'OUTPUT: src/a.ts and' '- test/a.ts'
+bad "a path on the OUTPUT line, after a dash" "bad${TAB}1${TAB}a path needs a - bullet" 'OUTPUT — src/a.ts'
+assert_eq "words after OUTPUT are not a path" \
+  "$(parse 'OUTPUT (under src/, nothing else):' '- src/a.ts')$(parse 'OUTPUT — your entire write surface, relative to /w:' '- src/a.ts')" \
+  "path${TAB}src/a.ts${TAB}2path${TAB}src/a.ts${TAB}2"
+bad "a bullet under a bullet" "bad${TAB}3${TAB}a bullet under a bullet" 'OUTPUT:' '- src/components' '  - Button.tsx'
+assert_eq "a list indented as a whole is one level" "$(paths 'OUTPUT:' '  - src/a.ts' '  - src/b.ts')" "src/a.ts src/b.ts "
+# The label that ended the block is named, because the reader cannot see where it ended.
+bad "labels under OUTPUT" 'ended at line 2 (Create:)' 'OUTPUT:' 'Create:' '- src/new.ts' 'Modify:' '- src/old.ts'
+
+# As written these match no file, so the guard would refuse the agent its own.
+for b in '"src/a.ts"' "'src/a.ts'" '`"src/a.ts"`' 'src/a.ts;' 'src/a.ts.' 'src/components:' '`src/{a,b}.ts`' \
+  '<path/to/file>' '~/w/src/a.ts' '$WORKTREE/src/a.ts' '${WT}/src/a.ts'; do
+  bad "not a path as it is on disk: $b" "bad${TAB}2${TAB}not a path as it is on disk" 'OUTPUT:' "- $b"
+done
+for b in none None nothing N/A; do
+  bad "a task that writes nothing: $b" "bad${TAB}2${TAB}a task that writes nothing" 'OUTPUT:' "- $b"
+done
+bad "OUTPUT: none" "leave a task that writes nothing out of the wave" 'OUTPUT: none'
+assert_eq "names that only look odd are paths" \
+  "$(paths 'OUTPUT:' '- app/routes/$id.tsx' '- app/routes/{-$lang}.tsx' '- `docs/a, b.md`' '- .env.example' '- src/a?.ts' \
+     '- src/@types/x.d.ts' '- Makefile' '- src/a.ts -- new' '- src/b.ts # generated')" \
+  'app/routes/$id.tsx app/routes/{-$lang}.tsx docs/a, b.md .env.example src/a?.ts src/@types/x.d.ts Makefile src/a.ts src/b.ts '
 
 matches() { if printf '%s\n' "$2" | path_matches_surfaces "$1"; then echo yes; else echo no; fi; }
 assert_eq "an exact path" "$(matches src/a.ts src/a.ts)" yes
 assert_eq "** crosses directories" "$(matches admin/pages/x/index.tsx 'admin/**')" yes
 assert_eq "**/ matches the top level too" "$(matches a.test.ts '**/a.test.ts')" yes
 assert_eq "* stays within one directory" "$(matches src/deep/a.ts 'src/*.ts')" no
+assert_eq "? is one character" "$(matches src/a1.ts 'src/a?.ts')$(matches src/a.ts 'src/a?.ts')$(matches src/a12.ts 'src/a?.ts')" yesnono
+assert_eq "? does not cross a directory" "$(matches src/a/b.ts 'src/a?b.ts')" no
 assert_eq "brackets are literal" "$(matches 'app/[id]/page.tsx' 'app/[id]/*')" yes
 assert_eq "a bracket is not a character class" "$(matches app/i/page.tsx 'app/[id]/*')" no
 assert_eq "a dot is literal" "$(matches src/axts 'src/a.ts')" no

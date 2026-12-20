@@ -7,6 +7,10 @@
 #   check-dispatch.sh open  <worktree> <prompt.md>...   validate, then write the marker
 #   check-dispatch.sh close <worktree>                  remove the marker
 #
+# When they pass, check and open print what each prompt may write, and every path
+# the prompt names in a later list that it may not. A file missing from the first is
+# one the guard will refuse its agent.
+#
 # Exit 0 clean, 1 problems, 2 usage or a broken install. Bash 3.2 and POSIX only.
 set -uo pipefail
 
@@ -77,6 +81,27 @@ overlaps() {
   '
 }
 
+# owned: what each prompt of a valid wave may write, and below it the paths it names
+# outside OUTPUT that no pattern of its own covers.
+owned() {
+  { printf '%s' "$NAMES"; echo =; printf '%s' "$ROWS"; echo =; printf '%s' "$OTHERS"; } | awk -F '\t' "$PATTERN_AWK"'
+    $0 == "=" { part++; next }
+    !part { n++; name[$1] = $2; next }
+    part == 1 { may[$1] = may[$1] (may[$1] == "" ? "" : ", ") $4; pat[$1, ++np[$1]] = to_re($4); next }
+    {
+      if (seen[$1, $2]++) next
+      for (i = 1; i <= np[$1]; i++) if ($2 ~ pat[$1, i]) next
+      not_[$1] = not_[$1] (not_[$1] == "" ? "" : ", ") $2 " (line " $3 ")"
+    }
+    END {
+      for (k = 1; k <= n; k++) {
+        printf "  %s may write %s\n", name[k], may[k]
+        if (not_[k] != "") printf "    not %s: named outside OUTPUT\n", not_[k]
+      }
+    }
+  '
+}
+
 # worktree_problem <name> <prompt file>: a line when the prompt's WORKTREE line
 # is missing or names another directory. Prints nothing when it is right.
 worktree_problem() {
@@ -102,6 +127,8 @@ worktree_problem() {
 # Problems are kept per class, so all of one kind print together.
 P0="" P1="" P2="" P3="" P4=""
 ROWS=""          # one line per parsed bullet: index, name, file, pattern, line
+OTHERS=""        # one line per path named outside OUTPUT: index, path, line
+NAMES=""         # one line per prompt: index, name
 MARKER_BODY=""
 SURF=0
 k=0
@@ -123,11 +150,13 @@ for arg in "$@"; do
   fi
   name=${file##*/}
   MARKER_BODY="${MARKER_BODY}prompt $name$NL"
+  NAMES="$NAMES$k$TAB$name$NL"
 
   # Class 1: the OUTPUT grammar.
   while IFS=$TAB read -r kind x y; do
     case "$kind" in
       bad) P1="$P1$name:$x: $y$NL" ;;
+      other) OTHERS="$OTHERS$k$TAB$x$TAB$y$NL" ;;
       path)
         ROWS="$ROWS$k$TAB$name$TAB$file$TAB$x$TAB$y$NL"
         SURF=$((SURF + 1)) ;;
@@ -166,6 +195,7 @@ fi
 
 if [ "$cmd" = check ]; then
   printf 'wave ok: %d prompts, %d surfaces\n' "$k" "$SURF"
+  owned
   exit 0
 fi
 
@@ -176,4 +206,5 @@ TMP="$WT/$WAVE_MARKER.tmp.$$"
   && mv -f "$TMP" "$WT/$WAVE_MARKER" \
   || { rm -f "$TMP"; echo "check-dispatch.sh: cannot write $WT/$WAVE_MARKER" >&2; exit 2; }
 printf 'wave open: %d prompts, %d surfaces\n' "$k" "$SURF"
+owned
 exit 0
