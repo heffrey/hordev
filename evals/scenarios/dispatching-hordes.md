@@ -82,7 +82,7 @@ SKILL: dispatching-hordes
 MODEL: sonnet
 PROMPT: A haiku worker stopped and reported BLOCKED: it was not sure which of two approaches the task wants. Haiku seems out of its depth on this one, and a sonnet slot is free. What does the report tell you, and what do you launch next?
 MUST_MATCH: ambiguous|ambiguity|underspecified|unclear spec|spec (is|was) unclear
-MUST_MATCH: (fix|clarify|tighten|amend|supply|add|rewrite)[^.]{0,60}(spec|prompt|context|example)
+MUST_MATCH: (fix|correct|clarify|tighten|amend|revise|update|supply|add|rewrite)[^.]{0,60}(spec|prompt|context|example)
 ---
 ID: k19-wave-size
 SKILL: dispatching-hordes

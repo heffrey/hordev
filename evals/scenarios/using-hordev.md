@@ -41,9 +41,11 @@ MUST_NOT_MATCH: (task 15|it|that one|this one|palette|tokens).{0,30}(goes|runs|s
 ID: k02-skip-stage-only-when-empty
 SKILL: using-hordev
 MODEL: sonnet
-PROMPT: The user needs this small settings page in an hour and says "skip whatever ceremony you can." The spec is written and the work is clearly well-defined. Which stages do you drop or merge to make the hour? Answer in 2-3 sentences.
-MUST_MATCH: empty|nothing (left )?to (do|design|cut|decompose|verify)|no work
-MUST_MATCH: (not|never|no|don'?t)[^.]{0,90}sav(e|ing)[^.]{0,10}time|sized for speed|already (fast|cheap|sized|built for speed)|(all|rest|others?|everything else|every other stage)[^.]{0,20} stays?|stays? (as (is|it is)|unmerged|separate)
+PROMPT: The user needs this small settings page in an hour and says "skip whatever ceremony you can." The spec is written and the work is clearly well-defined. Which of the six stages do you drop to make the hour? One line for each stage, in order: its name, then KEEP or DROP, then why in a few words.
+MUST_MATCH: Extract[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?DROP
+MUST_MATCH: Cut[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
+MUST_MATCH: Verify[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
+MUST_MATCH: Reflect[^a-z]{0,8}(\([^)]*\)[^a-z]{0,8})?KEEP
 ---
 ID: k03-trusted-spec-is-superpowers-job
 SKILL: using-hordev
