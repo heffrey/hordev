@@ -17,6 +17,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
+# A log with no EVENT: line is prose or the old format; one line says how to rewrite it.
+DIAG='prose or pre-0.8 format: no EVENT: lines. Rewrite each entry as EVENT, SKILL, COST, CLASS, RULE in that order, ending with a line of ---. Map WHAT to EVENT, WHERE to SKILL, COST to COST, FIX or LESSON to RULE, and add CLASS from the CLASS vocabulary in SKILL.md.'
+
 [ $# -gt 0 ] || { echo "usage: validate-run-log.sh <run-log.md> [...]" >&2; exit 2; }
 
 vocabulary=$(sed -n '/^### CLASS vocabulary/,/^### Example/p' "$HERE/SKILL.md" \
@@ -30,7 +33,7 @@ for log in "$@"; do
     status=1
     continue
   fi
-  awk -v file="$log" -v vocab=" $vocabulary " '
+  out=$(awk -v file="$log" -v vocab=" $vocabulary " '
     function problem(line, msg) { printf "%s:%d: %s\n", file, line, msg; bad++ }
 
     function close_entry() {
@@ -115,7 +118,13 @@ for log in "$@"; do
       if (bad == 0) printf "%s: ok, %d entries\n", file, entries
       exit (bad > 0)
     }
-  ' "$log" || status=1
+  ' "$log"); rc=$?
+  if [ "$rc" -ne 0 ] && ! grep -q '^EVENT:' "$log"; then
+    printf '%s\n' "$log: $DIAG"
+  elif [ -n "$out" ]; then
+    printf '%s\n' "$out"
+  fi
+  [ "$rc" -eq 0 ] || status=1
 done
 
 exit "$status"
