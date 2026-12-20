@@ -61,6 +61,12 @@ done
 for s in skills/dispatching-hordes/check-dispatch.sh skills/assumption-ledger/check-ids.sh \
   skills/improving-hordev/validate-run-log.sh skills/improving-hordev/tally-classes.sh; do
   [ -f "$D/$s" ] && pass "script exists: $s" || fail "script exists: $s"
+  # The README promises their exit codes, so each has to say what they are.
+  has_re "its header states its exit codes: ${s##*/}" "$(awk '!/^#/{exit} {print}' "$D/$s" | tr '\n' ' ')" 'Exit 0 .*[12] '
+done
+# The grammar is promised, so the README states it. skills/*/overlays/ are not promised.
+for t in 'one path or glob per bullet' 'read the same way in every 1.x' 'in backticks' '`**`' 'trailing `/`' 'until the next heading'; do
+  has "readme promises the OUTPUT grammar: $t" "$P" "$t"
 done
 for tok in 'dispatch/.active' 'run-log.md' 'WORKTREE:'; do
   if grep -rqF "$tok" "$D/skills" "$D/hooks"; then pass "repo uses $tok"; else fail "repo uses $tok"; fi
@@ -87,6 +93,9 @@ lacks "readme: no HORDEV_GUARD=on" "$R" 'HORDEV_GUARD=on'
 has "readme: guard is a guardrail" "$R" 'guardrail'
 lacks_re "readme: guard is not called a sandbox" "$(printf '%s' "$R" | sed 's/not a sandbox//Ig')" 'sandbox'
 has "readme: git fetch is allowed" "$R" 'git fetch'
+has "readme: the guard's claim is the list it is tested on" "$R" 'tests/fixtures/guard-denied.tsv'
+lacks "readme: no claim that a whole family cannot get past the guard" "$R" 'get past it'
+has "readme: says which agents the stop gate leaves alone" "$R" 'lists no file'
 if printf "%s" "The guard is a sandbox." | sed "s/not a sandbox//Ig" | grep -Eiq sandbox; then pass "sandbox scan catches a planted violation"; else fail "sandbox scan catches a planted violation"; fi
 
 for d in "$D"/skills/*/; do s=$(basename "$d"); has "readme names skill: $s" "$R" "\`$s\`"; done
@@ -138,6 +147,8 @@ for s in rapid-spec writing-tdds decomposing-for-hordes dispatching-hordes isola
   racing-prototypes horde-qa debugging-in-a-horde using-hordev horde-status assumption-ledger improving-hordev; do
   has "changelog entry names skill: $s" "$E" "$s"
 done
+lacks "changelog entry: no claim that a whole family cannot get past the guard" "$E" 'get past it'
+has "changelog entry: the entrypoint's old size as measured" "$E" '13,738'
 has_re "changelog entry mentions open wave enforcement" "$E" 'open wave|wave is open'
 has_re "changelog entry mentions explore and ship modes" "$E" 'explore.*ship|ship.*explore'
 has_re "changelog entry says Codex support is deferred" "$E" 'Codex[^.]*(deferred|later release)|(deferred|later release)[^.]*Codex'

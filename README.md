@@ -156,7 +156,7 @@ Four hooks run inside Claude Code sessions:
   writes, calling `EnterWorktree`, or writing a file its wave does not own.
 - `SubagentStop`: `subagent-stop.sh` sends a worker back once if it answered
   with a plan or a question instead of work, or left a stub marker in a file it
-  reports on.
+  reports on. An agent that was only asked to read is left alone.
 - `Stop`: `reflect.sh` blocks once when a run log has grown, then stays quiet
   behind its `stop_hook_active` guard. It reads the main checkout and every
   worktree git has registered, wherever it lives, and counts all worktrees of
@@ -173,24 +173,27 @@ hooks do nothing. The saved prompts of a finished run do not turn them on.
 While a wave is open, the guard denies a subagent:
 
 - git that writes: `add`, `commit`, `checkout`, `reset`, `push`, `rebase`,
-  `stash` (except `list` and `show`) and the rest of that family. It reads a
-  command the way a shell does, so `bash -c`, `$(...)`, `xargs` and `sudo` do not
-  get past it. A `git fetch` that writes no local branch is allowed, and so are
-  read-only forms such as `git status`, `git diff`, `git log`, `git stash list`
-  and `git tag -l`.
+  `stash` (except `list` and `show`) and the rest of that family. It also looks
+  inside `bash -c`, `$(...)`, heredocs, `xargs`, `sudo` and `find -exec`. The
+  commands it is tested on are in `tests/fixtures/guard-denied.tsv` and
+  `guard-allowed.tsv`. A `git fetch` that writes no local branch is allowed, and
+  so are dry runs and read-only forms such as `git status`, `git diff`,
+  `git stash list` and `git tag -l`.
 - `EnterWorktree`.
 - A write to a file that no prompt in the wave lists under `OUTPUT`, including
   the main checkout and other worktrees of the same project.
 
 The guard is a guardrail, not a sandbox. It cannot tell one agent from another,
 so it lets an agent write a file that a different agent in the same wave owns.
-It does not catch aliases, git started by a script or `make`, git held in a
-variable, a heredoc piped to a shell, or files written through Bash. It stops
-the mistakes agents make, not an agent set on getting around it.
+It does not catch aliases, git that another program runs (a script, `make`,
+`gh pr checkout`), git held in a variable, text piped into a shell, or files
+written through Bash. It stops the mistakes agents make, not an agent set on
+getting around it.
 
 The stop gate judges a worker by its last message and by whether its transcript
-holds an edit. A plan worded like finished work still gets through, and
-`horde-qa` is what catches that.
+holds an edit. An agent whose prompt lists no file under `OUTPUT` is not judged.
+A plan worded like finished work still gets through, and `horde-qa` is what
+catches that.
 
 `HORDEV_GUARD=off` turns off both subagent hooks. It is the only value the
 variable takes. `HORDEV_REFLECT=off` silences reflection.
@@ -217,8 +220,14 @@ version.
   `.hordev/dispatch/.active` and `.hordev/run-log.md`.
 - **The run log:** a five-field entry, and its failure classes. A class may be
   added. It is never renamed or removed.
-- **The dispatch prompt:** the grammar of its `OUTPUT` block and its `WORKTREE:`
-  line.
+- **The dispatch prompt:** its `WORKTREE:` line and its `OUTPUT` block. A prompt
+  that 1.0 accepts is read the same way in every 1.x. The block is a line that
+  starts with `OUTPUT`, then one path or glob per bullet until the next heading.
+  - A path is relative to the worktree, or absolute inside it. One that holds a
+    space or a comma goes in backticks.
+  - `*` stays inside a directory, `**` crosses directories, and a trailing `/`
+    means everything below it.
+  - A note may follow the path after ` — `, ` -- `, ` (` or ` #`.
 - **Environment variables:** `HORDEV_HOME`, `HORDEV_REFLECT`,
   `HORDEV_CONVERGE_RUNS`, `HORDEV_CONVERGE_PROJECTS`, `HORDEV_GUARD` and
   `HORDEV_ID_IGNORE`.
@@ -226,7 +235,7 @@ version.
   `~/.claude/hordev/proposed-amendments.md`, where Reflect writes its proposals.
 - **Skill names and four scripts:** the skill names, and the names, arguments
   and exit codes of `check-dispatch.sh`, `check-ids.sh`, `validate-run-log.sh`
-  and `tally-classes.sh`.
+  and `tally-classes.sh`. The comment at the top of each script lists them.
 
 Not promised: the wording of a skill, the contents of `overlays/`, hook
 internals, the scenarios in `evals/`, and `~/.claude/hordev/counted`, a cache

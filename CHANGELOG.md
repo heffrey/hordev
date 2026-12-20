@@ -6,7 +6,7 @@ log. A failure seen twice earns a rule; seen three times, a rewrite.
 Versions 0.2.0 through 0.4.0 were tagged retroactively. There is no release
 before 0.2.0.
 
-## 1.0.0 — 2026-12-19
+## 1.0.0 — 2026-12-20
 
 The first stable release. It folds in 0.8.6 and 0.9.0, which were never
 released, so an install on 0.8.5 gets all of it at once. 1.0.0 was built by a
@@ -21,26 +21,32 @@ hordev run on this repository.
   untouched, and the saved prompts of a finished run do not turn the hooks on.
   `dispatching-hordes` tells the orchestrator to do this, so you do nothing
   unless you dispatch by hand.
+  - The gate refuses a prompt whose `OUTPUT` block it cannot read one way, two
+    prompts that own the same file, and an assumption ID the ledger does not
+    define. When it passes, it prints what each prompt may write and every path
+    the prompt names elsewhere.
   - The guard (`subagent-guard.sh`, `PreToolUse`) denies a subagent git that
     writes, `EnterWorktree`, and a write to a file no prompt in the wave lists
     under `OUTPUT`. `git stash list`, `git tag -l` and other read-only forms go
-    through, and so does a `git fetch` that writes no local branch. It reads
-    commands as a shell does, so `bash -c`, `$(...)`, `xargs` and `sudo` do not
-    get past it. It is a guardrail, not a sandbox; the README lists what it
-    misses.
+    through, and so do dry runs and a `git fetch` that writes no local branch. It
+    looks inside `bash -c`, `$(...)`, heredocs, `xargs`, `sudo` and `find -exec`;
+    `tests/fixtures/guard-denied.tsv` lists the commands it is tested to refuse.
+    It is a guardrail, not a sandbox; the README lists what it misses.
   - The stop gate (`subagent-stop.sh`, `SubagentStop`) sends a worker back once
     if it replied with a plan or a question instead of work, or left a stub
     marker in a file it reports on. `NEEDS FROM ORCHESTRATOR: none` does not
     exempt a report; only a real request does. It reads the worker's last
-    message and looks for an edit in its transcript. On 62 plan-like replies
-    written by two models it caught 57, and it sent back none of 55 finished
-    reports.
+    message and looks for an edit in its transcript. An agent whose prompt lists
+    no file, such as a reviewer, is not judged. On 159 plan-like replies written
+    by three models it caught 143. Of finished reports it sent back none of 152
+    whose agent had made an edit, 1 of 36 that had worked through Bash, and 3 of
+    36 that had found nothing to change. Being sent back costs the worker one turn.
   - `HORDEV_GUARD=off` turns both off. It is the only value.
 - **Session start.** `session-start.sh` takes 0.02 s on macOS with Bash
   3.2, down from 5.6 s, by escaping the skill line by line (from PR #11).
 - **The whole entrypoint skill arrives.** Claude Code cuts a hook's text at
   10,000 characters and shows the model the first 2,000. In 0.8.5 `using-hordev`
-  was 13,400, so a session saw its opening and a file path. It is now under the
+  was 13,738, so a session saw its opening and a file path. It is now under the
   cap, and the suite fails if it grows past it.
 - **The Stop hook is cheap.** `reflect.sh` no longer recounts failures across
   every indexed run log on every turn. It keeps a checksum of what the count
@@ -105,7 +111,10 @@ New rules, by the skill that owns each:
   is the branch the user named, only the files the work needs are carried in,
   and the user's work is never stashed or discarded (the last two from PR #11).
   Each run gets its own branch, tracking nothing, even when the base exists only
-  on the remote. `tests/isolation-setup.test.sh` runs the block as printed.
+  on the remote, and the block prints the base it used. A per-agent worktree now
+  sits in `.worktrees/` inside the horde's, ignored by git: a pinned session can
+  write there, and a checkpoint does not commit it. Teardown removes those first.
+  `tests/isolation-setup.test.sh` runs all four blocks as printed.
   Sibling repositories move to the overlay `sibling-repos.md`.
 - `reconciling-horde-output`: when new code fails an old test, an independent
   source says which is wrong; lint runs at every wave; a shim written to

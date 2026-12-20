@@ -9,6 +9,9 @@
 # appended to by hooks/reflect.sh. The vocabulary is read from the table in this
 # skill's SKILL.md, so there is one list and it cannot drift from this script.
 #
+# Exit 0 once the table is printed. A log that is missing or cannot be read is
+# named under the table. Exit 2 with no index to read, or no vocabulary.
+#
 # Depends on bash and POSIX tools only.
 set -uo pipefail
 
