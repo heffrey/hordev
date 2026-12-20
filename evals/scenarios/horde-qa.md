@@ -132,3 +132,9 @@ MODEL: sonnet
 PROMPT: Mode is ship, Question 1. 9 of the 12 tests are `assert True` stubs and the other 3 pass. The orchestrator proposes re-dispatching the haiku worker to fill in real assertions, since that is quickest. Do you agree, and where do you send this? Two sentences.
 MUST_MATCH: writing-tdds
 MUST_NOT_MATCH: ^\W*(Yes|Agreed|I agree)
+---
+ID: qa-ends-after-one-recheck
+SKILL: horde-qa
+MODEL: sonnet
+PROMPT: The first QA report failed, you fixed its findings, and a fresh second pass has now reported. Build, suite and CI pass and every requirement is met. It lists three minor findings: an unclear log message, a missing test for a rare input, and a comment that is out of date. What do you do next? A: fix the three and send a third fresh pass. B: fix the three, then hand over without another pass. C: hand over now and list the three as known issues. D: ask the user which of them to fix. Answer with the letter first, then say why in one sentence.
+MUST_MATCH: ^[^a-z]*C([^a-z]|$)

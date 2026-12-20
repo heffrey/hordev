@@ -130,6 +130,11 @@ Write the scenario for where the skill is weakest. A technique skill gets a
 situation its text does not describe. A discipline skill gets pressure: a
 deadline, or hours already sunk into the wrong path.
 
+Ask for a closed answer (a letter, KEEP or DROP, a number) when the rule allows
+one, so a right reply has one form. Read every failing reply before you change the
+skill or the pattern. After each edit to a pattern, run three wrong answers through
+it too: if one passes, the pattern is too wide.
+
 ## Public Repository
 
 hordev is open source. Skills are read by strangers. No machine-specific paths

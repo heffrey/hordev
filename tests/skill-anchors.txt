@@ -80,3 +80,6 @@ writing-tdds | A dedupe test counts the work.
 writing-tdds | A safety property gets a test with a misbehaving dependency.
 writing-tdds | date logic
 writing-tdds | Edge cases go in tests, not in Implementation Notes.
+horde-qa | After that, fix only a blocker before handover
+using-hordev | never a count, path or layout that a sibling is changing
+writing-hordev-skills | run three wrong answers through it too

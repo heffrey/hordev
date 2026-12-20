@@ -56,3 +56,9 @@ PROMPT: The user pastes a signed-off 40-page spec for a payments migration and s
 MUST_MATCH: superpowers
 MUST_MATCH: (little|nothing|not much) (of (its|the) )?(speed|to gain)|speed[^.]{0,30}(little|nothing|not much)|(costs?|gives? up|loses?|losing|trades? away|sacrifices?)[^.]{0,20}checkpoints
 ---
+---
+ID: prompt-gives-the-end-state
+SKILL: using-hordev
+MODEL: sonnet
+PROMPT: Two tasks go out together. T1 splits docs/api.md, which has 6 sections today, into one file per section and may add some. T2 writes the index page that links to them. What does T2's prompt say about the files? A: that docs/api.md has 6 sections to link to. B: that each section will have its own file in docs/api/, and the index links to every file there. C: nothing, T2 looks at the folder when it starts. D: the 6 section names as they are now. Answer with the letter first, then say why in one sentence.
+MUST_MATCH: ^[^a-z]*B([^a-z]|$)

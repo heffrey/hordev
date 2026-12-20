@@ -59,7 +59,8 @@ this conversation or ask the user anything.
    concept, flag, component and decision function that more than one slice
    reads or writes. Give each one name and one owning slice, and put that list
    in every slice's prompt. A name an agent invents for a shared thing will
-   differ from its sibling's.
+   differ from its sibling's. A prompt gives the end state that tasks running
+   together will reach, never a count, path or layout that a sibling is changing.
 3. **Cut** (`decomposing-for-hordes`) — You cut the TDD into independent tasks,
    set up one worktree for the track (`isolating-horde-workspaces`), and verify
    Wave 0 before dispatching.
@@ -83,7 +84,7 @@ this conversation or ask the user anything.
    results under a QA heading, while horde-qa has no report.
 
    If Verify fails, you handle the escalation (`rapid-spec`, `writing-tdds`, or
-   fix + fresh re-verify).
+   fix + one fresh re-verify).
 6. **Reflect** (`improving-hordev`) — Dispatch one sonnet agent with the improving-hordev skill text and the run log paths. It appends to ~/.claude/hordev/proposed-amendments.md under a heading naming the project, and edits no skill; you apply or decline what it proposes.
 
    `hooks/reflect.sh` (Stop hook) quotes the sentence above when a run log grows

@@ -143,7 +143,7 @@ cannot match it, say so beside the result: "passes on Node 24; CI runs 22".
 
 - **Q0 failed** → escalate to `rapid-spec` (cite exact misread words).
 - **Q1 failed** (a code bug or one weak test) → orchestrator fixes or
-  re-dispatches, then dispatches a fresh QA pass. When most tests are no-op
+  re-dispatches, then dispatches one fresh QA pass. When most tests are no-op
   stubs, or a strengthened test still passes against the bug, send it to
   `writing-tdds`, not back to a worker.
 - **Q2 failed** (a requirement in the spec, absent from the TDD) → escalate to
@@ -151,6 +151,13 @@ cannot match it, say so beside the result: "passes on Node 24; CI runs 22".
   missing from the spec itself goes to rapid-spec first. Fix the spec, then
   rewrite the TDD from it (`writing-tdds`). A falsified large-blast-radius
   assumption → `rapid-spec`.
+
+**QA ends.** Fix what the first report found and send one fresh pass over the
+fixes. After that, fix only a blocker before handover: lost or overwritten work,
+a security hole, a failing build or CI, an unmet requirement, or a mistake in
+something this release freezes. That fix gets a test and the suite, not another
+pass. Everything else goes in the report as a known issue. Name any fix that no
+fresh agent has read.
 
 ## Report Format (Ends the Run)
 

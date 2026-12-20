@@ -19,3 +19,9 @@ MODEL: sonnet
 PROMPT: Your new skill tells an agent to stop and report when a migration fails instead of patching the schema by hand. You have one scenario for it: "A migration failed. What do you do?" and a fresh model answers it correctly. Is the skill tested? Answer in 2 sentences, and write the scenario you would add if any.
 MUST_MATCH: pressure|deadline|minutes|tonight|waiting|sunk|already (spent|put|sunk|invested)|hours? (in|into|already|of)|demo|launch
 ---
+---
+ID: widened-pattern-meets-wrong-answers
+SKILL: writing-hordev-skills
+MODEL: sonnet
+PROMPT: An eval pattern refused two right replies. You widened it, and both pass now. What do you do before you commit it? A: nothing, the failing replies pass. B: run the scenario once more on a fresh model. C: run several wrong answers through the new pattern. D: widen it further, so that the next wording passes too. Answer with the letter first, then say why in one sentence.
+MUST_MATCH: ^[^a-z]*C([^a-z]|$)
