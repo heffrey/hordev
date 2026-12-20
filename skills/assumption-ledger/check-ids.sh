@@ -16,7 +16,8 @@
 # (NS-100..NS-199) are skipped: a range allocates IDs to a later writer, and
 # its upper end is never meant to exist.
 #
-# Exit 0 clean, 1 on any phantom, 2 on bad usage. Bash and POSIX tools only.
+# Exit 0 clean, 1 on any phantom, 2 on bad usage or a file it could not read.
+# Bash and POSIX tools only.
 set -uo pipefail
 
 DIR="${1:-.hordev}"
@@ -52,7 +53,7 @@ find_phantoms() {
           if (!ranged && before !~ /[A-Za-z0-9-]/ && after !~ /[A-Za-z0-9-]/) print file ":" NR ": " tok
           line = substr(line, RSTART + RLENGTH)
         }
-      }' "$f"
+      }' "$f" || { echo "check-ids.sh: could not read $f" >&2; exit 2; }
   done | while IFS= read -r hit; do
     id=${hit##*: }
     prefix=${id%%-*}
@@ -61,7 +62,7 @@ find_phantoms() {
     printf '%s\n' "$hit"
   done
 }
-phantoms=$(find_phantoms)
+phantoms=$(find_phantoms) || exit 2   # pipefail: a file left unread is not a clean file
 
 if [ -n "$phantoms" ]; then
   printf '%s\n' "$phantoms" | sed 's/$/ is cited but has no entry in the ledger/'

@@ -71,6 +71,18 @@ assert_contains "and is named" "$out" "arrows.md:3: A-777"
 assert_not_contains "with no complaint from awk" "$out" "multibyte"
 rm "$H/specs/arrows.md"
 
+# A file awk could not read is not a clean file. The stub fails on one file that
+# is neither the first nor the last.
+S=$(scratch)
+printf 'No IDs here.\n' > "$H/specs/middle.md"
+printf '#!/bin/sh\ncase "$*" in *middle.md*) exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v awk)" > "$S/awk"
+chmod +x "$S/awk"
+out=$(PATH="$S:$PATH" bash "$C" "$H" 2>&1); status=$?
+assert_status "a file awk gave up on fails the check" "$status" 2
+assert_contains "and is named" "$out" "specs/middle.md"
+assert_not_contains "and the ledger is not called ok" "$out" "ok:"
+rm -rf "$S" "$H/specs/middle.md"
+
 printf 'The ZZ-900 widget.\n' >> "$H/specs/noise.md"
 out=$(HORDEV_ID_IGNORE="ZZ" bash "$C" "$H"); status=$?
 assert_status "HORDEV_ID_IGNORE extends the ignore list" "$status" 0

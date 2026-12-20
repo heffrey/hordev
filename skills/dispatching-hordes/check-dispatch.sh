@@ -145,6 +145,7 @@ done <<< "$ROWS"
 
 # Class 4: assumption IDs the ledger does not define. Only the missing-ID lines are forwarded.
 ids=$(bash "$CHECK_IDS" "$WT/.hordev" 2>/dev/null)
+[ $? -le 1 ] || P4=".hordev: check-ids.sh could not read every file; run it to see which$NL"
 cited=$(printf '%s\n' "$ids" | LC_ALL=C awk -v d="$WT/.hordev/dispatch/" -v w="$WT/" '
   index($0, " is cited but has no entry in the ledger") == 0 { next }
   index($0, d) == 1 { print substr($0, length(d) + 1); next }

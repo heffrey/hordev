@@ -199,6 +199,16 @@ mk_wave
 mkdir -p "$W/.hordev/tdds"; printf 'a\nb\nsee ZZ-998\n' > "$W/.hordev/tdds/t.md"
 expect_check "W14 undefined ID in a TDD" ".hordev/tdds/t.md:3: ZZ-998 is cited but has no entry in the ledger" 1 "$W" a.md b.md
 
+# A file the ID check could not read may cite anything, so the wave stays shut.
+mk_wave
+mkdir -p "$W/.hordev/tdds"; printf 'x\n' > "$W/.hordev/tdds/broken.md"; S=$(scratch)
+printf '#!/bin/sh\ncase "$*" in *broken.md*) exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v awk)" > "$S/awk"
+chmod +x "$S/awk"
+OUT=$(PATH="$S:$PATH" bash "$GATE" open "$W" a.md b.md 2>/dev/null); ST=$?
+assert_eq "W14 unreadable artifact: stdout" "$OUT" ".hordev: check-ids.sh could not read every file; run it to see which"
+assert_eq "W14 unreadable artifact: status" "$ST" 1
+assert_absent "W14 unreadable artifact: no marker" "$D/.active"
+
 # --- W15: two problem classes at once, exact output
 mk_wave; prompt e2.md 'src/a.ts' 'one, two'
 expect_check "W15 case 1: classes 1 and 2" \
