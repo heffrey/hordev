@@ -61,7 +61,8 @@ hordev run on this repository.
 - **`check-ids.sh` no longer passes a file it half read.** On macOS, awk gave up
   at the first line where a three-byte slice split a character such as an
   arrow, and every ID below it went unchecked. It now reads the whole file and
-  exits 2 when it cannot read one, which keeps the wave gate shut. It also
+  exits 2 when it cannot read one, which keeps the wave gate shut. It no longer
+  calls a defined ID missing, which it did now and then on a busy machine. It also
   skips both ends of an ID range such as `NS-100..NS-199` and ignores `CWE-`
   ids (0.8.6). `HORDEV_ID_IGNORE` still adds prefixes.
 - **`validate-run-log.sh` explains an old log.** A log with no `EVENT:` line gets
@@ -113,7 +114,8 @@ New rules, by the skill that owns each:
   Each run gets its own branch, tracking nothing, even when the base exists only
   on the remote, and the block prints the base it used. A per-agent worktree now
   sits in `.worktrees/` inside the horde's, ignored by git: a pinned session can
-  write there, and a checkpoint does not commit it. Teardown removes those first.
+  write there, and a checkpoint does not commit it. Teardown removes those first and
+  stops at one that holds uncommitted work.
   `tests/isolation-setup.test.sh` runs all four blocks as printed.
   Sibling repositories move to the overlay `sibling-repos.md`.
 - `reconciling-horde-output`: when new code fails an old test, an independent

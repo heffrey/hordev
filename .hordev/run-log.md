@@ -360,3 +360,41 @@ COST: one-off
 CLASS: green-but-broken
 RULE: Try a new workspace path with a real agent's write, pinned and unpinned.
 ---
+
+EVENT: The printed teardown went on after Git refused to remove an agent's worktree.
+Its last line then removed the horde's, with that worktree and its uncommitted work
+inside it as ignored files. A mutation that swapped the lines passed the block's test.
+SKILL: isolating-horde-workspaces
+COST: one-off
+CLASS: green-but-broken
+RULE: Test a teardown with work left uncommitted in what it tears down.
+---
+
+EVENT: In a live race an agent cleared a stuck run with `pkill -f 'bin/slugify'`. The
+pattern matched another session whose prompt named that file, and killed it in the
+middle of its wave. `machine-limits.md` said to kill a stuck call, not how.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: resource
+RULE: Stop a stuck command by its process id, never by a name or pattern.
+---
+
+EVENT: Eval scenarios refused right answers again. Eleven patterns were widened in
+three rounds, and the same scenario failed the next run in new words. Asked for KEEP
+or DROP per stage instead of "which do you drop?", it passed nine runs of nine.
+SKILL: writing-hordev-skills
+COST: systemic (3 times)
+CLASS: tdd-defect
+RULE: Ask for a closed answer in an eval scenario when the rule allows one.
+---
+
+EVENT: `check-ids.sh` called a defined ID missing, about once in 100 runs on a busy
+machine, and the wave gate refuses on that. It piped the ledger into `grep -q` under
+pipefail: grep stops at the first match, the writer fails, and found reads as not
+found. Twelve places did this. The guard's matcher did too, so a wave with a long
+file list could have an agent refused its own file.
+SKILL: dispatching-hordes
+COST: one-off
+CLASS: green-but-broken
+RULE: Where pipefail is on, the last command of a pipe reads to the end.
+---
