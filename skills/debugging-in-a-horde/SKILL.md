@@ -7,8 +7,9 @@ description: Use when a bug appears in code written by parallel agents who never
 
 ## Core Principle
 
-**Root cause, not symptom. In horde output, 70% of bugs live at seams
-between agents' files.** Read the error. Form one hypothesis. Test one
+**Root cause, not symptom. In horde output, suspect the seam between agents'
+files first:** each agent tested its own side of the boundary and nobody
+tested the join. Read the error. Form one hypothesis. Test one
 variable. Never guess.
 
 ## Why Horde Bugs Are Different
@@ -17,8 +18,6 @@ Multiple agents write concurrently. Each makes assumptions about interfaces,
 contracts, and data shapes. When assumptions drift—Agent A expects
 `items: array` but Agent B returns `items: object`—bugs surface at the
 boundary, not inside either file.
-
-**Seam bugs outnumber logic bugs 7:1 in parallel-authored code.**
 
 ## Triage Order: Fast Elimination
 
@@ -103,6 +102,11 @@ in the prompt: the file, the bug, the root cause, and the failing test case.
    expected.
 2. **Reproduce consistently.** Can you trigger it? Every time? With what
    data?
+   - An automated browser is not a boundary. A symptom seen only in the
+     harness exonerates nothing: automated browsers differ from a user's on
+     `navigator.webdriver`, viewport, storage and network stack, and SDKs act
+     on that. Reproduce it where the code ships, a device build or a normal
+     browser, before blaming anything outside our code.
 3. **Identify the seam.** Where does data cross a file/agent boundary?
    Suspect that first.
 4. **Gather evidence:** Add logging at both sides of the seam. Run once.
