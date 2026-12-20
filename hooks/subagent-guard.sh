@@ -12,10 +12,10 @@
 # session with no wave, and when HORDEV_GUARD=off.
 #
 # Known gaps (HV-003): a file that another agent in the same wave owns, because
-# the payload does not say which agent it is (HV-004); aliases; git started
-# by a script, make or find -exec; git held in a variable; a heredoc piped to a
-# shell; files written through Bash. The guard does not follow cd, so git that
-# writes is refused in a scratch repository too.
+# the payload does not say which agent it is (HV-004); aliases; git that another
+# program starts, such as a script, make or gh; git held in a variable; a heredoc
+# or a pipe into a shell; files written through Bash. The guard does not follow
+# cd, so git that writes is refused in a scratch repository too.
 #
 # Depends on bash 3.2 and POSIX tools only.
 set -uo pipefail
@@ -39,11 +39,13 @@ deny() {   # deny <reason>: one line of JSON, nothing else
 # git_writes: reads one Bash command on stdin and prints the first git subcommand
 # it would refuse, or nothing. The command is read the way a shell reads it:
 # words and quotes, $(...), backticks, process substitution, comments, heredoc
-# bodies, and the strings given to bash -c, sh -c, zsh -c and eval.
+# bodies, and the strings given to bash -c, sh -c, zsh -c, eval, trap and
+# find -exec. tests/fixtures/guard-denied.tsv holds every form it is known to read.
 #
 # Each frame is one level of nesting (the top level, a $(...), a backtick, an
-# arithmetic $((...))). MODE is the quote state of a frame. A command is judged
-# when it ends, and strings to re-read are queued and read after the text.
+# arithmetic $((...)), the body of an unquoted heredoc). MODE is the quote state of
+# a frame. A command is judged when it ends. Strings to re-read, and the bodies of
+# heredocs that may hold a substitution, are queued and read after the text.
 git_writes() {
   LC_ALL=C awk '
     function push(t) {
@@ -62,34 +64,43 @@ git_writes() {
       if (SK[f]) { SK[f] = 0; return }
       add_word(f, w)
     }
-    function queue(t) { QN++; QT[QN] = t }
+    function queue(t) { QN++; QT[QN] = t; QH[QN] = 0 }
     function in_list(x, L) { return x != "" && index(L, " " x " ") > 0 }
     function pre(x, p) { return substr(x, 1, length(p)) == p }
     function any_arg(f, j, n, L,   k) {
       for (k = j + 1; k <= n; k++) if (in_list(CW[f, k], L)) return 1
       return 0
     }
-    function any_short_n(f, j, n,   k, w) {
+    # dry_run: --dry-run, or an n among the short options. After a letter in vals the
+    # rest of the word is its value, as in git clean -enode_modules.
+    function dry_run(f, j, n, vals,   k, i, c, w) {
       for (k = j + 1; k <= n; k++) {
         w = CW[f, k]
-        if (w ~ /^-[^-]/ && index(w, "n")) return 1
+        if (w == "--dry-run") return 1
+        if (w == "--") return 0
+        if (w !~ /^-[^-]/) continue
+        for (i = 2; i <= length(w); i++) {
+          c = substr(w, i, 1)
+          if (c == "n") return 1
+          if (index(vals, c)) break
+        }
       }
       return 0
     }
-    function is_value_opt(b, w) {
-      if (b == "sudo") return in_list(w, " -u -g -h -p -C -D -R -T -U -r -t --user --group --host --prompt --close-from --chdir --chroot --command-timeout --other-user --role --type ")
-      if (b == "env") return in_list(w, " -u -C --unset --chdir ")
-      if (b == "nice") return in_list(w, " -n --adjustment ")
-      if (b == "timeout" || b == "gtimeout") return in_list(w, " -s -k --signal --kill-after ")
-      if (b == "xargs") return in_list(w, " -I -J -R -S -n -P -L -s -d -E -a --max-args --max-procs --max-chars --delimiter --arg-file ")
-      return 0
+    # opt_words: how many words option w of wrapper b takes. Short options come in
+    # groups, and only the last of one can take the next word: sudo -Hu root.
+    function opt_words(b, w,   k) {
+      if (w ~ /^--/) return in_list(w, LONGVAL[b]) ? 2 : 1
+      for (k = 2; k <= length(w); k++)
+        if (index(SHORTVAL[b], substr(w, k, 1))) return (k == length(w)) ? 2 : 1
+      return 1
     }
     function skip_wrapper(f, i, b, n,   w) {
       i++
       while (i <= n) {
         w = CW[f, i]
         if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
-        if (w ~ /^-/) { i += (is_value_opt(b, w) ? 2 : 1); continue }
+        if (w ~ /^-/) { i += opt_words(b, w); continue }
         if ((b == "timeout" || b == "gtimeout") && w ~ /^[0-9.]+[smhd]?$/) { i++; continue }
         break
       }
@@ -99,7 +110,7 @@ git_writes() {
     function config_reads(f, j, n,   k, w, pos, first) {
       for (k = j + 1; k <= n; k++) {
         w = CW[f, k]
-        if (pre(w, "--get") || w == "--list" || w == "-l") return 1
+        if (pre(w, "--get") || w == "--list" || w ~ /^-z?l/) return 1
         if (in_list(w, " --add --replace-all --unset --unset-all --rename-section --remove-section --edit -e ")) return 0
         if (in_list(w, " -f --file --blob --type --default --comment ")) { k++; continue }
         if (w ~ /^-/) continue
@@ -108,16 +119,36 @@ git_writes() {
       if (first == "get" || first == "list") return 1
       return pos == 1 && first != "edit"
     }
-    # fetch_writes: a refspec after the remote that names a local branch.
+    # fetch_writes: a refspec after the remote that names a local branch. Git takes a
+    # bare name for one, and writes refs/pr/1 or tags/x where they say.
     function fetch_writes(f, j, n,   k, w, pos, i) {
       for (k = j + 1; k <= n; k++) {
         w = CW[f, k]
         if (in_list(w, " --depth --deepen --shallow-since --shallow-exclude --refmap --negotiation-tip --filter --upload-pack --server-option -o -j --jobs ")) { k++; continue }
         if (w ~ /^-/ || ++pos == 1) continue
         i = index(w, ":")
-        if (i && i < length(w) && !pre(substr(w, i + 1), "refs/remotes/")) return 1
+        if (!i || i == length(w)) continue
+        w = substr(w, i + 1)
+        if (pre(w, "refs/") ? w ~ /^refs\/(heads\/|[*])/ : w !~ /^(tags|remotes)\//) return 1
       }
       return 0
+    }
+    # ref_writes: git branch and git tag. An option that writes settles it, wherever it
+    # stands; otherwise a name creates something, unless an option asks for a list.
+    function ref_writes(f, j, n, wshort, wlong, lshort, llong,   k, w, o, cnt, list) {
+      for (k = j + 1; k <= n; k++) {
+        w = CW[f, k]
+        if (w ~ /^--/) {
+          o = w; sub(/=.*/, "", o)
+          if (in_list(o, wlong)) return 1
+          if (in_list(o, llong)) list = 1
+          if (in_list(w, " --sort --format --points-at ")) k++
+        } else if (w ~ /^-./) {
+          if (w ~ ("[" wshort "]")) return 1
+          if (w ~ ("[" lshort "]")) list = 1
+        } else cnt++
+      }
+      return cnt > 0 && !list
     }
     function names(f, j, n,   k, cnt) {
       for (k = j + 1; k <= n; k++) if (CW[f, k] !~ /^-/) cnt++
@@ -130,35 +161,44 @@ git_writes() {
       a2 = (j + 2 <= n) ? CW[f, j + 2] : ""
       cnt = n - j
       if (a1 == "--help" || (a1 == "-h" && cnt == 1)) return 0
+      if (in_list(s, " add mv push rm ") && dry_run(f, j, n, s == "push" ? "o" : "")) return 0
+      if (s == "commit" && any_arg(f, j, n, " --dry-run ")) return 0
       if (in_list(s, DENY)) return 1
       if (!in_list(s, COND)) return 0
       if (s == "stash") return !(a1 == "list" || a1 == "show")
       if (s == "worktree") return a1 != "list"
-      if (s == "branch") {
-        if (a1 ~ /^-v+$/ || a1 == "--verbose") return a2 != "" && a2 !~ /^-/   # git branch -v name creates one
-        return cnt > 0 && !(a1 ~ /^-[alrv]+$/ || in_list(a1, BRANCH) || pre(a1, "--sort") || pre(a1, "--format"))
-      }
-      if (s == "tag") return cnt > 0 && !(in_list(a1, TAG) || pre(a1, "-n") || pre(a1, "--sort") || pre(a1, "--format"))
+      if (s == "branch") return ref_writes(f, j, n, "dDmMcCftu", \
+        " --delete --move --copy --force --track --edit-description --set-upstream-to --unset-upstream ", \
+        "alr", " --all --list --remotes --contains --no-contains --merged --no-merged --points-at ")
+      if (s == "tag") return ref_writes(f, j, n, "asufmdFe", \
+        " --annotate --sign --local-user --force --message --file --edit --delete ", \
+        "lnv", " --list --verify --contains --no-contains --merged --no-merged --points-at ")
       if (s == "remote") {
         if (a1 == "-v" || a1 == "--verbose") { a1 = a2; cnt-- }
-        return cnt > 0 && !in_list(a1, " show get-url ")
+        return cnt > 0 && !in_list(a1, " show get-url update ")
       }
       if (s == "config") return !config_reads(f, j, n)
       if (s == "fetch") return fetch_writes(f, j, n)
       if (s == "sparse-checkout") return a1 != "list"
       if (s == "symbolic-ref") return any_arg(f, j, n, " -d --delete -m ") || names(f, j, n) > 1
       if (s == "replace") return cnt > 0 && !(a1 == "-l" || a1 == "--list")
-      if (s == "submodule") return cnt > 0 && !(a1 == "status" || a1 == "summary")
+      if (s == "submodule") {
+        if (a1 == "-q" || a1 == "--quiet") { a1 = a2; cnt-- }
+        return cnt > 0 && !(a1 == "status" || a1 == "summary")
+      }
       if (s == "apply") return !any_arg(f, j, n, " --check --stat --numstat --summary ")
-      if (s == "clean") return !(any_arg(f, j, n, " --dry-run ") || any_short_n(f, j, n))
+      if (s == "clean") return !dry_run(f, j, n, "e")
       if (s == "reflog") return a1 == "expire" || a1 == "delete"
       if (s == "notes") return cnt > 0 && !(a1 == "list" || a1 == "show")
       if (s == "bisect") return a1 != "log"
       return 0
     }
-    function end_command(f,   n, i, b, j, s, k) {
+    function end_command(f,   n) {
       n = NW[f]; NW[f] = 0; SK[f] = 0
-      i = 1
+      judge(f, 1, n)
+    }
+    # judge: the command in words i to n of a frame. Stops the program when it writes.
+    function judge(f, i, n,   b, j, s, k) {
       while (i <= n && CW[f, i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/) i++
       while (i <= n) {
         b = CW[f, i]; sub(/^.*\//, "", b)
@@ -192,16 +232,26 @@ git_writes() {
         s = ""
         for (j = i + 1; j <= n; j++) s = s (j > i + 1 ? " " : "") CW[f, j]
         queue(s)
+      } else if (b == "trap") {
+        j = (CW[f, i + 1] == "--") ? i + 2 : i + 1
+        if (j <= n) queue(CW[f, j])
+      } else if (b == "find") {
+        for (j = i + 1; j <= n; j++) {
+          if (!in_list(CW[f, j], " -exec -execdir -ok -okdir ")) continue
+          for (k = j + 1; k <= n && CW[f, k] != ";" && CW[f, k] != "+"; k++) {}
+          judge(f, j + 1, k - 1); j = k
+        }
       }
     }
     function line_end(   f) {
       f = sp
       if (JOINED) { JOINED = 0; return }
       if (MODE[f] != "") { WB[f] = WB[f] "\n"; IW[f] = 1; return }
-      if (FT[f] == "A") return
+      if (FT[f] == "A" || FT[f] == "H") return
       flush_word(f); end_command(f)
     }
     function eot(   ) {
+      while (HD_N > 0) end_heredoc()
       while (sp >= 1) {
         flush_word(sp); end_command(sp)
         if (sp == 1) break
@@ -209,10 +259,11 @@ git_writes() {
       }
     }
     function read_word(   out, c, q) {
-      out = ""
+      out = ""; QUOTED = 0
       while (POS <= LN) {
         c = substr(LINE, POS, 1)
         if (c == " " || c == "\t" || c == ";" || c == "&" || c == "|" || c == "<" || c == ">" || c == "(" || c == ")") break
+        if (c == "\047" || c == "\"" || c == "\\") QUOTED = 1
         if (c == "\047" || c == "\"") {
           q = c; POS++
           while (POS <= LN && substr(LINE, POS, 1) != q) { out = out substr(LINE, POS, 1); POS++ }
@@ -244,16 +295,28 @@ git_writes() {
         POS += 2; return
       }
       if (c == "\"") { MODE[f] = ""; POS++; return }
-      if (c == "$" && d == "(") {
-        if (substr(LINE, POS + 2, 1) == "(") { POS += 3; push("A") }
-        else { POS += 2; push("C") }
-        return
-      }
-      if (c == "`") { POS++; push("B"); return }
+      if (substitution(c, d)) return
       add_char(f, c); POS++
+    }
+    # substitution: opens the frame when one starts here: $((...)), $(...) or a backtick.
+    function substitution(c, d) {
+      if (c == "`") { POS++; push("B"); return 1 }
+      if (c != "$" || d != "(") return 0
+      if (substr(LINE, POS + 2, 1) == "(") { POS += 3; push("A") }
+      else { POS += 2; push("C") }
+      return 1
+    }
+    # in_heredoc: in the body of an unquoted heredoc only a substitution means anything.
+    function in_heredoc(   c) {
+      if (!match(substr(LINE, POS), /[\\$`]/)) { POS = LN + 1; return }
+      POS += RSTART - 1
+      c = substr(LINE, POS, 1)
+      if (c == "\\") { POS += 2; return }
+      if (!substitution(c, substr(LINE, POS + 1, 1))) POS++
     }
     function in_arith(   f, c, d) {
       f = sp; c = substr(LINE, POS, 1); d = substr(LINE, POS + 1, 1)
+      if (substitution(c, d)) return
       if (c == "(") { FP[f]++; POS++; return }
       if (c == ")") {
         if (FP[f] > 0) { FP[f]--; POS++; return }
@@ -273,13 +336,7 @@ git_writes() {
       if (c == "\047") { IW[f] = 1; MODE[f] = "S"; POS++; return }
       if (c == "\"") { IW[f] = 1; MODE[f] = "D"; POS++; return }
       if (c == "$" && d == "\047") { IW[f] = 1; MODE[f] = "Q"; POS += 2; return }
-      if (c == "$" && d == "(") {
-        IW[f] = 1
-        if (substr(LINE, POS + 2, 1) == "(") { POS += 3; push("A") }
-        else { POS += 2; push("C") }
-        return
-      }
-      if (c == "`") { IW[f] = 1; POS++; push("B"); return }
+      if (substitution(c, d)) { IW[f] = 1; return }
       if (c == "#" && !IW[f]) { POS = LN + 1; return }
       if (c == " " || c == "\t") { flush_word(f); POS++; return }
       if (c == ";") { flush_word(f); end_command(f); POS++; return }
@@ -305,7 +362,7 @@ git_writes() {
           HDSTRIP = 0
           if (substr(LINE, POS, 1) == "-") { HDSTRIP = 1; POS++ }
           while (substr(LINE, POS, 1) == " " || substr(LINE, POS, 1) == "\t") POS++
-          HD_N++; HD_DELIM[HD_N] = read_word(); HD_STRIP[HD_N] = HDSTRIP
+          HD_N++; HD_DELIM[HD_N] = read_word(); HD_STRIP[HD_N] = HDSTRIP; HD_RAW[HD_N] = QUOTED
           return
         }
         POS++
@@ -322,15 +379,25 @@ git_writes() {
       else if (m == "D") in_dq()
       else if (m == "Q") in_q()
       else if (FT[f] == "A") in_arith()
+      else if (FT[f] == "H") in_heredoc()
       else in_cmd()
     }
-    function feed(s,   t, k) {
+    # end_heredoc: the first open heredoc is over. Its body is queued when it is not
+    # quoted and may hold a substitution.
+    function end_heredoc(   k) {
+      if (HD_HOT) { QN++; QH[QN] = HD_FROM + 1; QT[QN] = HLN }
+      HD_HOT = 0; HD_FROM = HLN
+      for (k = 1; k < HD_N; k++) { HD_DELIM[k] = HD_DELIM[k + 1]; HD_STRIP[k] = HD_STRIP[k + 1]; HD_RAW[k] = HD_RAW[k + 1] }
+      HD_N--
+    }
+    function feed(s,   t) {
       if (HD_N > 0) {
         t = s
         if (HD_STRIP[1]) sub(/^\t+/, "", t)
-        if (t == HD_DELIM[1]) {
-          for (k = 1; k < HD_N; k++) { HD_DELIM[k] = HD_DELIM[k + 1]; HD_STRIP[k] = HD_STRIP[k + 1] }
-          HD_N--
+        if (t == HD_DELIM[1]) end_heredoc()
+        else if (!HD_RAW[1]) {
+          HL[++HLN] = t
+          if (t ~ /`|[$][(]/) HD_HOT = 1
         }
         return
       }
@@ -338,25 +405,38 @@ git_writes() {
       while (POS <= LN) step()
       line_end()
     }
-    function reset_state() { sp = 0; push("T"); HD_N = 0; JOINED = 0 }
+    function reset_state(t) { sp = 0; push(t); HD_N = 0; HD_HOT = 0; HD_FROM = HLN; JOINED = 0 }
     BEGIN {
       KW = " { ! then do else elif if while until coproc "
       DENY = " add am checkout checkout-index cherry-pick commit fast-import filter-branch filter-repo gc maintenance merge mv pack-refs prune prune-packed pull push read-tree rebase repack reset restore revert rm stage subtree switch update-index update-ref "
       COND = " stash worktree branch tag remote config submodule apply clean reflog notes bisect fetch sparse-checkout symbolic-ref replace "
       WRAP = " sudo env command time nohup nice exec timeout gtimeout xargs "
-      BRANCH = " --all --list --remotes --show-current --contains --no-contains --merged --no-merged --points-at "
-      TAG = " -l --list --contains --no-contains --merged --no-merged --points-at "
-      QN = 0; found = 0
-      reset_state()
+      # The options of a wrapper that take a value: letters, then long names.
+      SHORTVAL["sudo"] = "ughpCDRTUrt"
+      LONGVAL["sudo"] = " --user --group --host --prompt --close-from --chdir --chroot --command-timeout --other-user --role --type "
+      SHORTVAL["env"] = "uC"; LONGVAL["env"] = " --unset --chdir "
+      SHORTVAL["nice"] = "n"; LONGVAL["nice"] = " --adjustment "
+      SHORTVAL["timeout"] = SHORTVAL["gtimeout"] = "sk"
+      LONGVAL["timeout"] = LONGVAL["gtimeout"] = " --signal --kill-after "
+      SHORTVAL["xargs"] = "IJRSnPLsdEa"
+      LONGVAL["xargs"] = " --max-args --max-procs --max-chars --delimiter --arg-file "
+      SHORTVAL["exec"] = "a"; SHORTVAL["time"] = "of"
+      QN = 0; HLN = 0; found = 0
+      reset_state("T")
     }
     { if (!found) feed($0) }
     END {
       if (found) exit
       eot()
       for (qi = 1; qi <= QN; qi++) {
-        reset_state()
-        n = split(QT[qi], parts, "\n")
-        for (k = 1; k <= n; k++) feed(parts[k])
+        if (QH[qi]) {   # lines QH to QT of HL
+          reset_state("H")
+          for (k = QH[qi]; k <= QT[qi]; k++) feed(HL[k])
+        } else {
+          reset_state("T")
+          n = split(QT[qi], parts, "\n")
+          for (k = 1; k <= n; k++) feed(parts[k])
+        }
         eot()
       }
     }

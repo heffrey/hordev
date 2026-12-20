@@ -295,7 +295,7 @@ deny "G9 EnterWorktree in the main checkout" "$(pl_tool EnterWorktree "$P")" Ent
 deny "G9 EnterWorktree below the main checkout" "$(pl_tool EnterWorktree "$P/apps/web")" EnterWorktree 'NEEDS FROM ORCHESTRATOR'
 allow "G9 EnterWorktree with no wave in the directory" "$(pl_tool EnterWorktree "$OTHER")"
 
-# G10: denied Bash commands (tests/fixtures/guard-denied.tsv, 154 rows).
+# G10: denied Bash commands (tests/fixtures/guard-denied.tsv, 194 rows).
 world
 n=0
 while IFS= read -r line; do
@@ -304,22 +304,24 @@ while IFS= read -r line; do
   cmd=${line#*$'\t'}
   cmd=${cmd%%$'\t'*}
   cmd=${cmd//⏎/$'\n'}
+  cmd=${cmd//⇥/$'\t'}
   n=$((n + 1))
   deny "G10 denied: ${cmd//$'\n'/⏎}" "$(pl_bash "$WT" "$cmd")" "git $sub" 'NEEDS FROM ORCHESTRATOR'
 done < "$REPO/tests/fixtures/guard-denied.tsv"
-if [ "$n" = 154 ]; then pass "G10 ran all 154 denied rows"; else fail "G10 ran all 154 denied rows" "ran $n"; fi
+if [ "$n" = 194 ]; then pass "G10 ran all 194 denied rows"; else fail "G10 ran all 194 denied rows" "ran $n"; fi
 
-# G11: allowed Bash commands (tests/fixtures/guard-allowed.tsv, 151 rows).
+# G11: allowed Bash commands (tests/fixtures/guard-allowed.tsv, 194 rows).
 world
 n=0
 while IFS= read -r line; do
   case "$line" in *$'\t'*) ;; *) continue ;; esac   # comment lines hold no tab
   cmd=${line%%$'\t'*}
   cmd=${cmd//⏎/$'\n'}
+  cmd=${cmd//⇥/$'\t'}
   n=$((n + 1))
   allow "G11 allowed: ${cmd//$'\n'/⏎}" "$(pl_bash "$WT" "$cmd")"
 done < "$REPO/tests/fixtures/guard-allowed.tsv"
-if [ "$n" = 151 ]; then pass "G11 ran all 151 allowed rows"; else fail "G11 ran all 151 allowed rows" "ran $n"; fi
+if [ "$n" = 194 ]; then pass "G11 ran all 194 allowed rows"; else fail "G11 ran all 194 allowed rows" "ran $n"; fi
 
 # G12: write roots, every session directory against every target.
 world; SID=s1
@@ -512,5 +514,24 @@ mkdir -p "$P/.claude/worktrees/two/.hordev/dispatch"
 printf 'OUTPUT:\n- src/a.ts\n' > "$P/.claude/worktrees/two/.hordev/dispatch/a.md"
 printf 'session s1\nprompt a.md\n' > "$P/.claude/worktrees/two/.hordev/dispatch/.active"
 deny "G25 swapped: external worktree with no wave is another worktree" "$(pl_file Write "$P" "$WT/src/a.ts")" 'another worktree'
+
+# G26: two candidates of a race, their worktrees inside the horde's as
+# isolating-horde-workspaces creates them, one wave open in each.
+P=$(real_path "$(scratch)"); OTHER=$(real_path "$(scratch)"); WT=$P/.claude/worktrees/horde
+mkdir -p "$P/.git/worktrees" "$WT/src"
+for w in a b; do
+  C=$WT/.worktrees/agent-$w
+  mkdir -p "$P/.git/worktrees/agent-$w" "$C/src" "$C/.hordev/dispatch"
+  printf 'gitdir: %s/.git/worktrees/agent-%s\n' "$P" "$w" > "$C/.git"
+  printf '%s/.git\n' "$C" > "$P/.git/worktrees/agent-$w/gitdir"
+  printf 'OUTPUT:\n- src/%s.ts\n' "$w" > "$C/.hordev/dispatch/$w.md"
+  printf 'session s1\nprompt %s.md\n' "$w" > "$C/.hordev/dispatch/.active"
+done
+for at in "$P" "$WT"; do
+  allow "G26 from ${at##*/}: a candidate writes its file" "$(pl_file Write "$at" "$WT/.worktrees/agent-a/src/a.ts")"
+  deny "G26 from ${at##*/}: not one outside its OUTPUT" "$(pl_file Write "$at" "$WT/.worktrees/agent-a/src/b.ts")" 'src/b.ts'
+  deny "G26 from ${at##*/}: not the horde's tree around it" "$(pl_file Write "$at" "$WT/src/a.ts")" 'another worktree'
+  deny "G26 from ${at##*/}: no commit" "$(pl_bash "$at" 'git commit -m x')" 'git commit'
+done
 
 finish

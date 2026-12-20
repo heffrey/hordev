@@ -1,5 +1,5 @@
 # Bash commands the guard lets a subagent run while a wave is open.
-# <command, with ⏎ for a newline> TAB <why>
+# <command, with ⏎ for a newline and ⇥ for a tab> TAB <why>
 git status	read-only
 git diff HEAD	read-only
 git log --oneline -5	read-only
@@ -151,3 +151,46 @@ git commit --help	prints the manual
 git add -h	prints usage
 bash 'git push'	runs a script of that name
 git fetch origin --filter blob:none main	the colon is in an option, after the remote
+sudo -Hu root git status	read-only behind grouped options
+cat <<'EOF'⏎$(git stash)⏎EOF	a quoted heredoc runs nothing
+cat <<\EOF⏎`git stash`⏎EOF	a heredoc quoted with a backslash
+cat <<"EOF"⏎$(git stash)⏎EOF	a heredoc in double quotes
+cat <<EOF⏎\$(git stash) and \`git add .\`⏎EOF	escaped substitutions
+cat <<EOF⏎at $(git rev-parse HEAD) on `git branch --show-current`⏎EOF	read-only substitutions
+cat <<EOF⏎don't git commit, costs $5 (or "git push")⏎EOF	text: quotes and parentheses mean nothing here
+echo $(( $(git stash list | wc -l) + 1 ))	read-only inside arithmetic
+echo $(( (1 + 2) * $(git rev-list --count HEAD) ))	parentheses inside arithmetic
+trap 'git status' EXIT	read-only
+trap - EXIT	no string
+find . -name '*.ts' -exec git log -1 -- {} \;	read-only
+find . -name git -o -name add	runs nothing
+git branch --no-color	no name
+git branch -a --no-color	list
+git branch --color=always -vv	no name
+git branch -r --list 'origin/*'	list
+git branch --sort -committerdate	a separate value
+git branch -a --contains HEAD	list
+git branch -l 'feat/*'	list
+git tag -v v1	verifies
+git tag --verify v1	verifies
+git tag -n3 -l 'v*'	list
+git tag --contains HEAD --sort=refname	list
+git tag --sort -v:refname	a separate value
+git fetch origin pull/11/head:refs/pr/11	a ref outside the branches
+git fetch origin main:refs/tmp/base	a ref outside the branches
+git fetch origin 'refs/tags/*:refs/tags/*'	tags
+git fetch origin main:remotes/origin/main	a remote-tracking ref
+git add -n .	dry run
+git add --dry-run src	dry run
+git commit --dry-run	dry run
+git push --dry-run origin main	dry run
+git push -n	dry run
+git rm -rn old	dry run
+git mv -n a b	dry run
+git clean -fdxn	dry run
+git clean -n -fdx -e node_modules	dry run
+git submodule --quiet status	an option before the subcommand
+git config -lz	a list
+git config -z --list	a list
+git remote update	fetches
+git remote -v update --prune	fetches

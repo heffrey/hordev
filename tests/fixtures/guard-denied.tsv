@@ -1,5 +1,5 @@
 # Bash commands the guard refuses a subagent while a wave is open.
-# <git subcommand the refusal names> TAB <command, with ⏎ for a newline> TAB <why>
+# <git subcommand the refusal names> TAB <command, with ⏎ for a newline and ⇥ for a tab> TAB <why>
 add	git add -A	always denied
 am	git am fix.mbox	always denied
 checkout	git checkout -b feature	always denied
@@ -154,3 +154,43 @@ config	git config edit	opens an editor on it
 commit	git commit -m --help	the message is --help
 branch	git branch -v new	-v with a name creates it
 branch	git branch -vf new HEAD~1	-vf with a name moves it
+commit	sudo -Hu root git commit -m x	grouped options, the last takes a value
+add	sudo -nu root git add .	grouped options, the last takes a value
+add	printf 'a\0' | xargs -0n 50 git add	grouped options, the last takes a value
+add	git diff --name-only | xargs -rn 1 git add	grouped options, the last takes a value
+add	printf 'a\0' | xargs -0n50 git add	the value is attached to the group
+commit	nice -n5 git commit -m x	the value is attached
+commit	env -iu HOME git commit -m x	grouped options, the last takes a value
+commit	exec -a name git commit -m x	-a takes a value
+stash	echo $(( $(git stash | wc -l) + 1 ))	a substitution inside arithmetic
+stash	echo "$(( `git stash | wc -l` + 1 ))"	backticks inside arithmetic
+stash	cat <<EOT⏎$(git stash)⏎EOT	a heredoc runs its substitutions
+commit	cat <<EOF⏎now: `git commit -m x` done⏎EOF	backticks in a heredoc
+push	cat <<-EOF⏎⇥a $(git push)⏎⇥EOF⏎echo b	a heredoc with stripped tabs
+push	cat <<-'EOF'⏎⇥a⏎⇥EOF⏎git push	a command after a heredoc with stripped tabs
+push	cat <<EOF⏎a $(echo b⏎git push) c⏎EOF	a substitution over two lines of a heredoc
+push	cat <<EOF⏎$(git push)	a heredoc that is never closed
+add	cat <<A <<B⏎one⏎A⏎$(git add .)⏎B	the second of two heredocs
+stash	trap 'git stash pop' EXIT	trap runs its string
+add	find . -name '*.ts' -exec git add {} +	find runs a command
+rm	find . -name '*.orig' -type f -exec git rm {} \;	find runs a command
+reset	bash -c 'echo a' && bash -c 'git reset --hard'	the second string is read too
+branch	git branch -v -D old	the option that writes is not the first
+branch	git branch -r -d origin/x	the option that writes is not the first
+branch	git branch --sort=refname new	a name with no list option creates a branch
+branch	git branch -q new	a name with no list option creates a branch
+branch	git branch --track new origin/x	creates a branch
+branch	git branch --set-upstream-to=origin/x	writes the configuration
+tag	git tag --sort=refname -d v1	the option that writes is not the first
+tag	git tag --sort=refname v1	a name with no list option creates a tag
+clean	git clean -fdx -enode_modules	the n belongs to the value of -e
+push	git push -onotify origin main	the n belongs to the value of -o
+commit	git commit -n -m x	-n skips the hooks; it is not a dry run
+fetch	git fetch origin main:heads/local	writes a local branch
+fetch	git fetch origin main:refs/heads/local	writes a local branch
+fetch	git fetch origin '+refs/*:refs/*'	writes every branch
+submodule	git submodule --quiet update --init	an option before the subcommand
+add	find . -type f -exec sh -c 'git add "$1"' _ {} \;	find runs a shell
+rm	find . -name a -exec echo {} \; -exec git rm {} \;	the second -exec
+add	trap -- 'git add -A' EXIT	an option of trap
+rm	git rm -- -n.txt	after -- a word is a file, not a dry run
