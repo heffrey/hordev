@@ -158,9 +158,10 @@ Four hooks run inside Claude Code sessions:
   before doing any work, or left a stub marker in a file it reports on. An agent
   that was only asked to read is left alone.
 - `Stop`: `reflect.sh` blocks once when a run log has grown, then stays quiet
-  behind its `stop_hook_active` guard. It reads the main checkout and every
-  worktree git has registered, wherever it lives, and counts all worktrees of
-  one repository as one project.
+  behind its `stop_hook_active` guard. It waits while a wave is open, and does
+  not ask when the session has already sent out its Reflect agent. It reads the
+  main checkout and every worktree git has registered, wherever it lives, and
+  counts all worktrees of one repository as one project.
 
 ### What the hooks block, and when
 
@@ -190,12 +191,13 @@ Among what it misses: aliases, git that another program runs (a script, `make`,
 a heredoc, and files written through Bash. It stops the mistakes agents make, not
 an agent set on getting around it.
 
-The stop gate reads the worker's transcript. One that edited no file and ran
-nothing but commands that read, such as `ls` and `grep`, is sent back whatever it
-says, unless it states that it is BLOCKED, what it needs, or that nothing needed
+The stop gate reads the worker's transcript. One that called no editing tool and
+ran nothing but commands that read, such as `ls` and `grep`, is sent back whatever
+it says, unless it states that it is BLOCKED, what it needs, or that nothing needed
 changing. After any other command, a test run for example, its last message
 decides; a plan often gets through then, and `horde-qa` is what catches it. An
-agent whose prompt lists no file under `OUTPUT` is not judged.
+agent whose prompt lists no file under `OUTPUT` is not judged, nor is one that is
+told to check what another agent was asked to do.
 
 `HORDEV_GUARD=off` turns off both subagent hooks. It is the only value the
 variable takes. `HORDEV_REFLECT=off` silences reflection.
@@ -223,13 +225,15 @@ version.
 - **The run log:** a five-field entry, and its failure classes. A class may be
   added. It is never renamed or removed.
 - **The dispatch prompt:** its `WORKTREE:` line and its `OUTPUT` block. A prompt
-  that 1.0 accepts is read the same way in every 1.x. The block is a line that
-  starts with `OUTPUT`, then one path or glob per bullet until the next heading,
-  which is a line that starts with `#`, `**`, `---` or two capitals.
-  - A path is relative to the worktree, or absolute inside it. One that holds a
-    space or a comma goes in backticks.
-  - `*` stays inside a directory, `**` crosses directories, `?` is any one
-    character, and a trailing `/` means everything below it.
+  that 1.0 accepts is read the same way in every 1.x; one that it refuses may be
+  accepted later. The block is a line that starts with `OUTPUT`, then one path or
+  glob per bullet. The next heading ends it, which is a line that starts with `#`,
+  `**`, `---` or two capitals, and so does any other line that is not blank or
+  indented.
+  - A path is relative to the worktree, or absolute inside it, and is written as it
+    is on disk. One that holds a space or a comma goes in backticks.
+  - `*` stays inside a directory, `**` crosses directories, and `?` is any one
+    character but `/`. A folder ends in `/`, which means everything below it.
   - A note may follow the path after ` — `, ` -- `, ` (` or ` #`.
 - **Environment variables:** `HORDEV_HOME`, `HORDEV_REFLECT`,
   `HORDEV_CONVERGE_RUNS`, `HORDEV_CONVERGE_PROJECTS`, `HORDEV_GUARD` and

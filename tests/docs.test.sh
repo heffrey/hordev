@@ -65,7 +65,7 @@ for s in skills/dispatching-hordes/check-dispatch.sh skills/assumption-ledger/ch
   has_re "its header states its exit codes: ${s##*/}" "$(awk '!/^#/{exit} {print}' "$D/$s" | tr '\n' ' ')" 'Exit 0 .*[12] '
 done
 # The grammar is promised, so the README states it. skills/*/overlays/ are not promised.
-for t in 'one path or glob per bullet' 'read the same way in every 1.x' 'in backticks' '`**`' 'trailing `/`' 'until the next heading'; do
+for t in 'one path or glob per bullet' 'read the same way in every 1.x' 'in backticks' '`**`' 'A folder ends in `/`' 'The next heading ends it'; do
   has "readme promises the OUTPUT grammar: $t" "$P" "$t"
 done
 for tok in 'dispatch/.active' 'run-log.md' 'WORKTREE:'; do
