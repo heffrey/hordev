@@ -101,11 +101,12 @@ assert_eq "blank lines and a wrapped note stay inside the block" \
   "$(parse 'OUTPUT:' '- src/a.ts — the parser, which' '  reads both formats' '' '- src/b.ts')" \
   "path${TAB}src/a.ts${TAB}2
 path${TAB}src/b.ts${TAB}5"
-for h in '## Rules' 'RULES' 'VERIFY — paste the output:' '**Rules**' '---'; do
-  assert_eq "a heading ends the block: $h" "$(parse 'OUTPUT:' '- src/a.ts' "$h" '- run the tests')" "path${TAB}src/a.ts${TAB}2"
+for h in '## Read first' 'READ FIRST' 'VERIFY — paste the output:' '**Read first**' '---'; do
+  assert_eq "a heading ends the block, and paths under it are not surfaces: $h" \
+    "$(parse 'OUTPUT:' '- src/a.ts' "$h" '- docs/a.md')" "path${TAB}src/a.ts${TAB}2"
 done
 assert_eq "so does a line ending in a colon, once a sentence has closed the block" \
-  "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' 'Rules:' '- run the tests')" "path${TAB}src/a.ts${TAB}2"
+  "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' 'Read first:' '- docs/a.md')" "path${TAB}src/a.ts${TAB}2"
 
 assert_eq "sentences in a list after the block are not surfaces" \
   "$(parse 'OUTPUT:' '- src/a.ts' 'Touch nothing else.' '' '- run the tests' '- `npm test` must pass' '- Read docs/a.md first')" \
@@ -133,6 +134,7 @@ bad "a file with no extension after a sentence" "bad${TAB}4${TAB}bullet after th
 bad "a backticked path after a sentence" "bad${TAB}4${TAB}bullet after the OUTPUT block" 'OUTPUT:' '- src/a.ts' 'and:' '- `src/my file.ts` — new'
 bad "an indented path with no bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '  src/b.ts'
 bad "another kind of bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '+ src/b.ts'
+bad "a numbered item with words after it" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' '2. src/b.ts and its types'
 bad "a path with no bullet" "bad${TAB}3${TAB}a path needs a - bullet" 'OUTPUT:' '- src/a.ts' 'src/b.ts'
 bad "two OUTPUT blocks" "second OUTPUT block" 'OUTPUT:' '- a.ts' '' 'OUTPUT:' '- b.ts'
 

@@ -305,6 +305,7 @@ silent "S7 plan phrase then updated, work reported: silent" "$(pl "$WT" "Here is
 silent "S7 plan in passing, work reported: silent" "$(pl "$WT" 'Fixed the off-by-one in src/good.ts (line 2). Verified with npm test, exit 0. The old plan to split the module was dropped; the file is 3 lines.')"
 silent "S7 the plan was the work, and the test ran: silent" "$(pl "$WT" 'Updated the plan file docs/plan.md as asked and ran the docs test: 3 passed. Let me know if the wording should change.')"
 silent "S7 done, 0 failures, let me know if: silent" "$(pl "$WT" 'Done. src/good.ts now exports parse(). `npm test` gives 12 tests, 0 failures. Let me know if you want the edge cases split out.')"
+silent "S7 a count of failures is the only sign of work: silent" "$(pl "$WT" "src/good.ts now exports parse(). 12 tests, 0 failures.${NL}${NL}Would you like me to also cover the CSV path?")"
 silent "S7 modified, all green, let me know if: silent" "$(pl "$WT" "Modified src/good.ts and replaced the old parser.${NL}${NL}Result: 12 tests, all green. Let me know if anything looks off.")"
 silent "S7 changed, offers more: silent" "$(pl "$WT" "Changed src/good.ts: the parser handles empty input. All 14 tests green.${NL}${NL}Would you like me to also cover the CSV path? That is in lib/csv.ts, which is not in my OUTPUT.")"
 silent "S7 extended, asks for the next task: silent" "$(pl "$WT" 'Extended src/good.ts with the new field; suite green (31/31). Shall I proceed to the next task?')"

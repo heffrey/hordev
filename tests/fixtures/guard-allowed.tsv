@@ -149,3 +149,5 @@ git symbolic-ref --short HEAD	reads
 git symbolic-ref refs/remotes/origin/HEAD	reads
 git commit --help	prints the manual
 git add -h	prints usage
+bash 'git push'	runs a script of that name
+git fetch origin --filter blob:none main	the colon is in an option, after the remote

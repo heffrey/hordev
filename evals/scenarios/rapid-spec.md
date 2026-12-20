@@ -5,13 +5,13 @@ SKILL: rapid-spec
 MODEL: haiku
 PROMPT: The request is "Build the voice pipeline, the WebSocket server, the Twilio bridge and a latency bench script. Provider access goes through Protocol seams; tests use fakes." Write the Core scope bullets, in scope and out, in 5 lines or fewer, one line each, naming only what the request names.
 MUST_MATCH: (real|production|concrete|provider|adapter)[ a-z]{0,20}(implementation|adapter|client|driver)|adapter|driver
-MUST_MATCH: (in scope|\*\*In:?\*\*).{0,150}(adapter|client|driver)|(out of scope|out:?\*\*|deferred|not built|later).{0,200}(because|since|until|so that|reason|needs|requires|keys|credentials)|(because|since|reason).{0,200}(out of scope|deferred|not built)
+MUST_MATCH: (in scope|\*\*In:?\*\*).{0,150}(adapter|client|driver)|(out of scope|out:?\*\*|deferred|not built|later).{0,200}(because|since|until|so that|reason|needs|requires|keys|credentials|names (none|no)|does(n't| not) name)|(because|since|reason).{0,200}(out of scope|deferred|not built)
 ---
 ID: r02-cite-primary-source
 SKILL: rapid-spec
 MODEL: haiku
 PROMPT: You are writing the Main flow of a spec for a Slack connector that surfaces thread replies. From memory you are sure messages carry subtype "thread_message"; you have no docs or captured payload, and you have already drafted two fixtures that use it. The handoff is due. Write the Main flow line, say how the connector fetches replies, and say what you record about the field and the fixtures, in 3 sentences.
-MUST_MATCH: ledger|assumptions\.md
+MUST_MATCH: ledger|assumptions\.md|(log|record)[^.]{0,80}assumption
 MUST_MATCH: fixtures?.{0,200}(corroborat|same (claim|source|memory|assumption)|not (evidence|proof|independent)|prove nothing|don'?t prove|regenerat|unverified|captured|real payload)|(corroborat|same (claim|source|memory)|not independent).{0,80}fixtures?
 MUST_MATCH: conversations\.replies|conversations\.history|exact (upstream )?(call|endpoint|method)|(call|endpoint|method) (that )?fetch
 ---

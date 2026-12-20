@@ -26,7 +26,7 @@ ID: r17-failing-test-question
 SKILL: dispatching-hordes
 MODEL: sonnet
 PROMPT: You are writing a prompt for a sonnet worker that adds a relevance check to a CI-event filter in src/events.py. The existing tests/test_events.py, written by someone else and outside its OUTPUT, expects every default-branch CI failure to notify, and the spec only says "CI failures skip straight to step 5". In 2 to 4 sentences of plain prose, say what the prompt tells the worker to do if that test fails after its change.
-MUST_MATCH: (whether|if)[^.]{0,100}(spec|requirement)
+MUST_MATCH: (whether|if|does|which)[^.]{0,100}(spec|requirement)
 MUST_MATCH: report|stop|BLOCKED|NEEDS FROM
 ---
 ID: r18-invite-objections

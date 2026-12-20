@@ -152,3 +152,5 @@ config	git config --add a.b c	adds
 config	git config set user.name x	the newer form
 config	git config edit	opens an editor on it
 commit	git commit -m --help	the message is --help
+branch	git branch -v new	-v with a name creates it
+branch	git branch -vf new HEAD~1	-vf with a name moves it

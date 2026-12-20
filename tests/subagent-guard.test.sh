@@ -295,7 +295,7 @@ deny "G9 EnterWorktree in the main checkout" "$(pl_tool EnterWorktree "$P")" Ent
 deny "G9 EnterWorktree below the main checkout" "$(pl_tool EnterWorktree "$P/apps/web")" EnterWorktree 'NEEDS FROM ORCHESTRATOR'
 allow "G9 EnterWorktree with no wave in the directory" "$(pl_tool EnterWorktree "$OTHER")"
 
-# G10: denied Bash commands (tests/fixtures/guard-denied.tsv, 152 rows).
+# G10: denied Bash commands (tests/fixtures/guard-denied.tsv, 154 rows).
 world
 n=0
 while IFS= read -r line; do
@@ -307,9 +307,9 @@ while IFS= read -r line; do
   n=$((n + 1))
   deny "G10 denied: ${cmd//$'\n'/⏎}" "$(pl_bash "$WT" "$cmd")" "git $sub" 'NEEDS FROM ORCHESTRATOR'
 done < "$REPO/tests/fixtures/guard-denied.tsv"
-if [ "$n" = 152 ]; then pass "G10 ran all 152 denied rows"; else fail "G10 ran all 152 denied rows" "ran $n"; fi
+if [ "$n" = 154 ]; then pass "G10 ran all 154 denied rows"; else fail "G10 ran all 154 denied rows" "ran $n"; fi
 
-# G11: allowed Bash commands (tests/fixtures/guard-allowed.tsv, 149 rows).
+# G11: allowed Bash commands (tests/fixtures/guard-allowed.tsv, 151 rows).
 world
 n=0
 while IFS= read -r line; do
@@ -319,7 +319,7 @@ while IFS= read -r line; do
   n=$((n + 1))
   allow "G11 allowed: ${cmd//$'\n'/⏎}" "$(pl_bash "$WT" "$cmd")"
 done < "$REPO/tests/fixtures/guard-allowed.tsv"
-if [ "$n" = 149 ]; then pass "G11 ran all 149 allowed rows"; else fail "G11 ran all 149 allowed rows" "ran $n"; fi
+if [ "$n" = 151 ]; then pass "G11 ran all 151 allowed rows"; else fail "G11 ran all 151 allowed rows" "ran $n"; fi
 
 # G12: write roots, every session directory against every target.
 world; SID=s1

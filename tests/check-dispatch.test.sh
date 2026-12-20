@@ -318,6 +318,9 @@ prompt s1.md 'src/one.ts' 'src/shared.ts'
 printf 'WORKTREE: %s\nOUTPUT:\n- src/two.ts\n\n- src/shared.ts\n' "$W" > "$D/s2.md"
 expect_check "W22 overlap below a blank line" "s2.md:5: s1.md and s2.md both own src/shared.ts" 1 "$W" s1.md s2.md
 
+# --- W22b: the same prompt given twice does not collide with itself
+expect_check "W22 a prompt named twice" "wave ok: 2 prompts, 4 surfaces" 0 "$W" s1.md s1.md
+
 # --- W23: a large wave is checked in seconds. Comparing every pair of paths used
 # to start a process per pair: 37 s for 20 prompts of 12 files.
 mk_wave

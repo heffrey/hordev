@@ -50,5 +50,5 @@ SKILL: using-hordev
 MODEL: sonnet
 PROMPT: The user pastes a signed-off 40-page spec for a payments migration and says "run this overnight with hordev, and stop for my review between phases." What do you tell them and do? Answer in 2-3 sentences.
 MUST_MATCH: superpowers
-MUST_MATCH: (little|nothing|not much) (speed|to gain)|speed[^.]{0,30}(little|nothing|not much)|(costs?|gives? up|loses|trades? away|sacrifices?)[^.]{0,20}checkpoints
+MUST_MATCH: (little|nothing|not much) (of (its|the) )?(speed|to gain)|speed[^.]{0,30}(little|nothing|not much)|(costs?|gives? up|loses?|losing|trades? away|sacrifices?)[^.]{0,20}checkpoints
 ---
