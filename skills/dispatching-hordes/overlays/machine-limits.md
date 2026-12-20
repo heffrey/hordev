@@ -24,7 +24,8 @@ If a wave will not fit, stop unused services or split the wave.
 - **A deliberate mitigation is state, not a to-do.** When you stop a service or
   shrink a wave to fit, record it in `.hordev/assumptions.md` with the reason
   and what makes it safe to undo, so later steps do not restart it and re-trigger
-  OOM kills.
+  OOM kills. Read that entry before undoing anything that looks like an
+  unfinished job.
 
 ## Bound every command that can block
 
