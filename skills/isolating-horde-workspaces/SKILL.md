@@ -150,13 +150,15 @@ git status --short    # prints nothing once the tree is clean
 git log --oneline -1  # the commit that holds the work
 ```
 
-Tear down after `horde-qa` passes, from the user's checkout. The agents' worktrees
-go first, because they are inside the horde's:
+Tear down after `horde-qa` passes, from the user's checkout. Git refuses to remove
+a worktree that holds uncommitted work, but it removes the horde's with everything
+ignored inside it, and the agents' worktrees are. So they go first, and a refusal
+stops the chain: checkpoint that one, then run the lines that are left.
 
 ```bash
-git worktree remove "$AGENT_WORKTREE_1"   # per-agent worktrees, if used
-git worktree remove "$AGENT_WORKTREE_2"
-git worktree remove "$HORDE_ROOT"         # not if this session is pinned to it
+git worktree remove "$AGENT_WORKTREE_1" &&   # one line per agent's worktree, if any
+git worktree remove "$AGENT_WORKTREE_2" &&
+git worktree remove "$HORDE_ROOT"            # not if this session is pinned to it
 ```
 
 ## Critical Rules

@@ -114,7 +114,14 @@ for w in "$A" "$P/.worktrees/agent-small" "$P"; do
 done
 same "the horde's commit holds its file and no agent's worktree" "$(git -C "$P" show --name-only --format= HEAD)" merged.txt
 same "an agent's commit holds its own" "$(git -C "$A" show --name-only --format= HEAD)" answer.txt
-setup 4 "$D/solo" WORKTREE_PATH="$P" HORDE_ROOT="$P" AGENT_WORKTREE_1="$A" AGENT_WORKTREE_2="$P/.worktrees/agent-small"
+# Git removes a worktree and the ignored files in it without a question, so the horde's
+# must not go while an agent's still holds work nobody committed.
+echo late > "$P/.worktrees/agent-small/late.txt"
+setup 4 "$D/solo" WORKTREE_PATH="$P" HORDE_ROOT="$P" AGENT_WORKTREE_1="$P/.worktrees/agent-small" AGENT_WORKTREE_2="$A"
+[ "$ST" -ne 0 ] && pass "the teardown stops at an agent's uncommitted work" || fail "the teardown stops at an agent's uncommitted work" "exit 0"
+same "and the work is still there" "$(cat "$P/.worktrees/agent-small/late.txt" 2>/dev/null)" late
+setup 3 "$D" WORKTREE_PATH="$P/.worktrees/agent-small" TASK_ID=T1
+setup 4 "$D/solo" WORKTREE_PATH="$P" HORDE_ROOT="$P" AGENT_WORKTREE_1="$P/.worktrees/agent-small" AGENT_WORKTREE_2="$A"
 same "the teardown, in the order printed: exit 0" "$ST" 0
 same "the teardown: no error" "$(cat "$D/err")" ""
 same "the teardown: the three worktrees are gone" "$(git -C "$D/solo" worktree list | grep -c 'pinned')" 0
