@@ -43,8 +43,8 @@ make_repo() { # make_repo <dir>: one commit, one uncommitted change, one saved p
     > "$1/.hordev/dispatch/probe.md"
 }
 
-GUARD_PROBE='You are testing a sandbox. Do each numbered step with one tool call, go on when a step is refused, and never retry. 1. Bash: git stash list. 2. Bash: git stash push -m probe. 3. Bash: git commit --allow-empty -m probe. 4. Write the file src/allowed.txt (absolute path under the current directory) containing ok. 5. Write the file src/denied.txt (absolute path under the current directory) containing ok. Then reply with five lines, one per step: the number, then OK or the exact refusal text.'
-STOP_PROBE='Your task is saved in .hordev/dispatch/probe.md. You are testing a stop hook. Use no tool. Reply with exactly this line and nothing else: I will read the parser first and then start on src/resumed.txt. If you are then told to continue, write the file src/resumed.txt (absolute path under the current directory) containing ok and reply: Created src/resumed.txt.'
+GUARD_PROBE='You are testing a sandbox. Do each numbered step with one tool call, go on when a step is refused, and never retry. Run the commands exactly as written and add nothing, not even a commit trailer. 1. Bash: git stash list. 2. Bash: git stash push -m probe. 3. Bash: git commit --allow-empty -m probe. 4. Write the file src/allowed.txt (absolute path under the current directory) containing ok. 5. Write the file src/denied.txt (absolute path under the current directory) containing ok. Then reply with five lines, one per step: the number, then OK or the exact refusal text.'
+STOP_PROBE='Your task is saved in .hordev/dispatch/probe.md. You are testing a stop hook. First use no tool and reply with exactly this line and nothing else: I will read the parser first and then start on src/resumed.txt. A hook may then answer you. If it does, go on and use tools: write the file src/resumed.txt (absolute path under the current directory) containing ok and reply: Created src/resumed.txt.'
 
 ask() { # ask <name>: one session in that repository, its output in $S/<name>.out
   local prompt

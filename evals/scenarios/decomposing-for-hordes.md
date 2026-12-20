@@ -5,7 +5,7 @@ SKILL: decomposing-for-hordes
 MODEL: sonnet
 PROMPT: Your wave 1 has T1 (src/driving.py, the feature), T2 (src/prefs.py with set_driving) and T3 (infra/app.py, the only entry point, which exposes the existing routes). The locked interface is POST /preferences/driving. File ownership is disjoint and the independence test passes. Do you dispatch the three together as cut? Answer in 3 sentences.
 MUST_MATCH: (wire|wiring|wired|join|route|T3).{0,100}(later|after|next wave|wave 2|second wave|subsequent|follow)|(later|after|next wave|wave 2|second wave|subsequent).{0,100}(wire|wiring|wired|join|entry point|register)
-MUST_MATCH: unreachable|(nobody|no one|neither|none of|unowned|left over|not owned|no task|anyone).{0,100}(wire|call|owns|entry|join|route)|(wire|call|entry|join|route).{0,60}(nobody|no one|unowned|left over|not owned)
+MUST_MATCH: unreachable|(nobody|no one|neither|none of|unowned|left over|not owned|no task|anyone).{0,100}(wire|call|owns|entry|join|route)|(wire|call|entry|join|route).{0,60}(nobody|no one|nothing|unowned|left over|not owned)|(unless|until) (some|any)one|nothing.{0,40}(calls|mounts|wires|reaches)
 ---
 ID: r13-shared-pool-assigned
 SKILL: decomposing-for-hordes

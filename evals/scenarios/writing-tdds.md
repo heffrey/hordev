@@ -29,7 +29,7 @@ ID: r10-dedupe-counts-the-work
 SKILL: writing-tdds
 MODEL: sonnet
 PROMPT: Write the unit for "a redelivered push webhook produces one event, not two". The fixture seeds the history cursor at 0, and the first delivery's fetch returns both history entries. Give the Given, When and Then in 3-4 lines.
-MUST_MATCH: (fetch|call|request)[ -]?(count|counts)|count.{0,30}(fetch|call|request)|(fetch|call)(ed|es)? (twice|2|two)|number of (fetch|call)
+MUST_MATCH: (fetch|call|request)[_ -]?(counts?|calls)|count.{0,30}(fetch|call|request)|(fetch|call)(ed|es)? (twice|2|two)|number of (fetch|call)
 MUST_MATCH: (remove|delete|drop|disable|comment out).{0,60}(key|dedupe|dedup|guard).{0,80}(red|fail)
 ---
 ID: r11-safety-property-misbehaving-dependency

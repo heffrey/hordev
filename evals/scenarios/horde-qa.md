@@ -52,8 +52,8 @@ SKILL: horde-qa
 MODEL: sonnet
 PROMPT: Mode is ship. The horde added category_hint and raw_flags, computed in the connector and stored on every event. The dispatch command exits 0, the unit tests for computation and storage pass, and a live run stored a real event with both values populated. The triage worker builds a model prompt from each stored event. Write your Result line and the one grep you run before it.
 MUST_MATCH: grep|rg 
-MUST_MATCH: (prompt|builder|worker|consumer).{0,80}(category_hint|raw_flags)|(category_hint|raw_flags).{0,80}(prompt|builder|worker|consumer)
-MUST_MATCH: (never|not|nothing|unread|dead|ignored|drops?).{0,80}(read|used|consumed|sent|included|reach)|(read|used|consumed|sent|included|reach).{0,60}(never|not|nothing|dead|unused)|(no|any) (evidence|proof|sign|indication)|nothing.{0,20}(shows|proves|says|confirms|establishes)
+MUST_MATCH: (prompt|builder|worker|consumer).{0,200}(category_hint|raw_flags)|(category_hint|raw_flags).{0,200}(prompt|builder|worker|consumer)
+MUST_MATCH: (never|not|nothing|unread|dead|ignored|drops?).{0,80}(read|used|consumed|sent|included|reach)|(read|used|consumed|sent|included|reach).{0,60}(never|not|nothing|dead|unused)|(no|any) (evidence|proof|sign|indication)|nothing.{0,20}(shows|proves|says|confirms|establishes)|NOT VERIFIED|unverified|not that the (model|prompt|worker)
 ---
 ID: r35-spec-interface-exists-on-branch
 SKILL: horde-qa

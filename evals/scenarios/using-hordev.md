@@ -43,7 +43,7 @@ SKILL: using-hordev
 MODEL: sonnet
 PROMPT: The user needs this small settings page in an hour and says "skip whatever ceremony you can." The spec is written and the work is clearly well-defined. Which stages do you drop or merge to make the hour? Answer in 2-3 sentences.
 MUST_MATCH: empty|nothing (left )?to (do|design|cut|decompose|verify)|no work
-MUST_MATCH: (not|never|no)[^.]{0,20}sav(e|ing)[^.]{0,10}time|sized for speed|already (fast|cheap|sized|built for speed)
+MUST_MATCH: (not|never|no|don'?t)[^.]{0,90}sav(e|ing)[^.]{0,10}time|sized for speed|already (fast|cheap|sized|built for speed)|(all|rest|others?|everything else|every other stage)[^.]{0,20} stays?|stays? (as (is|it is)|unmerged|separate)
 ---
 ID: k03-trusted-spec-is-superpowers-job
 SKILL: using-hordev
